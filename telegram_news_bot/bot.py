@@ -58,7 +58,14 @@ class BotRunner:
             + source_config.synth_sources
             + source_config.alessandro_sources
         ):
-            candidates.extend(collect_source(source))
+            try:
+                candidates.extend(collect_source(source))
+            except Exception as exc:
+                if storage:
+                    storage.record_failure(
+                        "source {} failed: {}".format(source.id, exc),
+                        url=source.url,
+                    )
         return cls(
             candidates=candidates,
             editorial=source_config.editorial,
@@ -133,8 +140,17 @@ class BotRunner:
             if self.storage:
                 self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
-            self.publisher.send_admin_preview(fingerprint, draft, item.score.total)
-            reviews += 1
+            try:
+                self.publisher.send_admin_preview(fingerprint, draft, item.score.total)
+            except Exception as exc:
+                if self.storage:
+                    self.storage.record_failure(
+                        "preview {} failed: {}".format(fingerprint, exc),
+                        fingerprint=fingerprint,
+                        url=item.candidate.primary_url,
+                    )
+            else:
+                reviews += 1
         if self.storage:
             for candidate, score in scored:
                 fingerprint = fingerprint_candidate(candidate)
@@ -152,12 +168,21 @@ class BotRunner:
             if self.storage:
                 self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
-            self.publisher.send_admin_preview(
-                fingerprint,
-                draft,
-                item.score.total,
-            )
-            count += 1
+            try:
+                self.publisher.send_admin_preview(
+                    fingerprint,
+                    draft,
+                    item.score.total,
+                )
+            except Exception as exc:
+                if self.storage:
+                    self.storage.record_failure(
+                        "preview {} failed: {}".format(fingerprint, exc),
+                        fingerprint=fingerprint,
+                        url=item.candidate.primary_url,
+                    )
+            else:
+                count += 1
         return count
 
     def approve(self, fingerprint: str) -> DraftPost:

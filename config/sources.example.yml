@@ -33,7 +33,7 @@ sources:
       type: rss
       url: https://daily.bandcamp.com/feed
       kind: release
-      tags: [bandcamp, idm, dark electronic]
+      tags: [bandcamp]
   synth:
     - id: synth-news
       type: rss

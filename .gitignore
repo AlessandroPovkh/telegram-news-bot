@@ -6,6 +6,7 @@ __pycache__/
 .pytest_cache/
 *.sqlite
 *.sqlite3
+logs/
 dist/
 build/
 *.egg-info/

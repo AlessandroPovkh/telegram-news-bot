@@ -18,10 +18,21 @@ class RequestsTransport:
             json=payload,
             timeout=self.timeout,
         )
-        response.raise_for_status()
-        data = response.json()
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise RuntimeError(
+                "Telegram API returned non-JSON response for {} with HTTP {}".format(
+                    method,
+                    response.status_code,
+                )
+            ) from exc
+        if response.status_code >= 400:
+            description = data.get("description", "HTTP {}".format(response.status_code))
+            raise RuntimeError("Telegram API {} failed: {}".format(method, description))
         if not data.get("ok"):
-            raise RuntimeError("Telegram API error: {}".format(data))
+            description = data.get("description", "unknown error")
+            raise RuntimeError("Telegram API {} failed: {}".format(method, description))
         return data
 
 

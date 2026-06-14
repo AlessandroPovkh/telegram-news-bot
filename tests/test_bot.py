@@ -1,6 +1,13 @@
 from telegram_news_bot.bot import BotRunner
 from telegram_news_bot.dedupe import fingerprint_candidate
-from telegram_news_bot.models import Candidate, CandidateKind, DraftPost, EditorialConfig
+from telegram_news_bot.models import (
+    Candidate,
+    CandidateKind,
+    DraftPost,
+    EditorialConfig,
+    SourceConfig,
+    SourceDefinition,
+)
 from telegram_news_bot.storage import Storage
 
 
@@ -33,6 +40,11 @@ class FakePublisher:
     def send_admin_preview(self, fingerprint, draft, score_total):
         self.previews.append((fingerprint, draft, score_total))
         return {"ok": True}
+
+
+class FailingPreviewPublisher(FakePublisher):
+    def send_admin_preview(self, fingerprint, draft, score_total):
+        raise RuntimeError("Telegram API sendMessage failed: Bad Request: chat not found")
 
 
 def test_bot_runner_approves_stored_admin_draft(tmp_path):
@@ -121,3 +133,60 @@ def test_bot_runner_does_not_mark_publishable_items_beyond_due_allowance_as_seen
 
     assert store.has_seen(fingerprint_candidate(candidates[0]))
     assert not store.has_seen(fingerprint_candidate(candidates[1]))
+
+
+def test_bot_runner_source_collection_continues_when_one_source_fails(monkeypatch):
+    good = SourceDefinition(
+        id="good",
+        type="rss",
+        url="https://example.com/good.xml",
+        kind=CandidateKind.RELEASE,
+    )
+    bad = SourceDefinition(
+        id="bad",
+        type="rss",
+        url="https://example.com/missing.xml",
+        kind=CandidateKind.RELEASE,
+    )
+    candidate = Candidate(
+        source_id="good",
+        kind=CandidateKind.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        urls={"source": "https://example.com/release"},
+    )
+
+    def fake_collect_source(source):
+        if source.id == "bad":
+            raise RuntimeError("source failed")
+        return [candidate]
+
+    monkeypatch.setattr("telegram_news_bot.bot.collect_source", fake_collect_source)
+    config = SourceConfig(editorial=EditorialConfig(), music_sources=[bad, good])
+
+    runner = BotRunner.from_source_config(config)
+
+    assert runner.candidates == [candidate]
+
+
+def test_bot_runner_records_preview_failure_without_crashing(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.SYNTH_NEWS,
+        title="Granular synth update",
+        tags=["synth"],
+        urls={"source": "https://example.com/review"},
+    )
+    editorial = EditorialConfig(keywords=["synth"], trusted_sources=["trusted"])
+    runner = BotRunner(
+        [candidate],
+        editorial,
+        storage=store,
+        publisher=FailingPreviewPublisher(),
+    )
+
+    published, reviews = runner.run_cycle(maximum=10)
+
+    assert published == []
+    assert reviews == 0

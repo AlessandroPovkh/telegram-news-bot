@@ -1,5 +1,5 @@
 from telegram_news_bot.models import DraftPost
-from telegram_news_bot.telegram import TelegramPublisher
+from telegram_news_bot.telegram import RequestsTransport, TelegramPublisher
 
 
 class FakeTransport:
@@ -47,3 +47,29 @@ def test_telegram_publisher_fetches_updates_with_offset():
 
     assert transport.calls[0][0] == "getUpdates"
     assert transport.calls[0][1]["offset"] == 42
+
+
+def test_requests_transport_error_does_not_expose_bot_token(monkeypatch):
+    class FakeResponse:
+        status_code = 400
+
+        def json(self):
+            return {"ok": False, "description": "Bad Request: chat not found"}
+
+    def fake_post(url, json, timeout):
+        assert "SECRET_TOKEN" in url
+        return FakeResponse()
+
+    monkeypatch.setattr("telegram_news_bot.telegram.requests.post", fake_post)
+    transport = RequestsTransport("SECRET_TOKEN")
+
+    try:
+        transport.post("sendMessage", {"chat_id": "123"})
+    except RuntimeError as exc:
+        message = str(exc)
+    else:
+        raise AssertionError("expected RuntimeError")
+
+    assert "SECRET_TOKEN" not in message
+    assert "api.telegram.org" not in message
+    assert "chat not found" in message
