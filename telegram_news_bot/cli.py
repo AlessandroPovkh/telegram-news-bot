@@ -165,7 +165,10 @@ def _poll_admin(args: argparse.Namespace) -> int:
             except Exception as exc:
                 message = "Error: {}".format(exc)
             if callback_id:
-                publisher.answer_callback(callback_id, message)
+                try:
+                    publisher.answer_callback(callback_id, message)
+                except Exception as exc:
+                    print("Callback answer failed: {}".format(exc))
             print(message)
         if args.once:
             return 0
