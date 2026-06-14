@@ -37,3 +37,13 @@ def test_telegram_publisher_sends_admin_preview_buttons():
     assert payload["chat_id"] == "123"
     assert payload["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "approve:fingerprint"
     assert payload["reply_markup"]["inline_keyboard"][0][1]["callback_data"] == "reject:fingerprint"
+
+
+def test_telegram_publisher_fetches_updates_with_offset():
+    transport = FakeTransport()
+    publisher = TelegramPublisher("token", "@channel", admin_chat_id="123", transport=transport)
+
+    publisher.get_updates(offset=42)
+
+    assert transport.calls[0][0] == "getUpdates"
+    assert transport.calls[0][1]["offset"] == 42

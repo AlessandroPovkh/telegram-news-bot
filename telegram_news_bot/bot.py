@@ -111,10 +111,34 @@ class BotRunner:
         count = 0
         for item in review_items(self.scored_candidates()):
             fingerprint = fingerprint_candidate(item.candidate)
+            draft = draft_post(item.candidate, item.score)
+            if self.storage:
+                self.storage.save_draft(fingerprint, draft)
             self.publisher.send_admin_preview(
                 fingerprint,
-                draft_post(item.candidate, item.score),
+                draft,
                 item.score.total,
             )
             count += 1
         return count
+
+    def approve(self, fingerprint: str) -> DraftPost:
+        if not self.storage:
+            raise ValueError("storage is required to approve drafts")
+        if not self.publisher:
+            raise ValueError("publisher is required to approve drafts")
+        draft = self.storage.get_draft(fingerprint)
+        if draft is None:
+            raise KeyError("draft not found: {}".format(fingerprint))
+        self.publisher.publish(draft)
+        self.storage.record_published(fingerprint, draft.source_url, datetime.now(timezone.utc))
+        self.storage.delete_draft(fingerprint)
+        return draft
+
+    def reject(self, fingerprint: str) -> None:
+        if not self.storage:
+            raise ValueError("storage is required to reject drafts")
+        draft = self.storage.get_draft(fingerprint)
+        url = draft.source_url if draft else ""
+        self.storage.record_rejected(fingerprint, url)
+        self.storage.delete_draft(fingerprint)

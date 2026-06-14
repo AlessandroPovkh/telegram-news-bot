@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from telegram_news_bot.models import DraftPost
 from telegram_news_bot.storage import Storage
 
 
@@ -15,3 +16,21 @@ def test_storage_persists_seen_and_published_items(tmp_path):
 
     assert reopened.has_seen("abc")
     assert reopened.has_published("abc")
+
+
+def test_storage_persists_draft_posts(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    draft = DraftPost(
+        caption="<b>Draft</b>",
+        source_url="https://example.com/release",
+        image_url="https://example.com/cover.jpg",
+    )
+
+    store.save_draft("abc", draft)
+
+    reopened = Storage(tmp_path / "bot.sqlite")
+    reopened.initialize()
+    loaded = reopened.get_draft("abc")
+
+    assert loaded == draft

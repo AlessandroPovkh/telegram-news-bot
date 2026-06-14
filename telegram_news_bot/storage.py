@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
+from telegram_news_bot.models import DraftPost
+
 
 class Storage:
     def __init__(self, path: Union[str, Path]):
@@ -35,6 +37,7 @@ class Storage:
                     caption TEXT NOT NULL,
                     source_url TEXT NOT NULL,
                     image_url TEXT,
+                    as_text INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS failures (
@@ -82,6 +85,41 @@ class Storage:
             "INSERT INTO failures (fingerprint, url, error, created_at) VALUES (?, ?, ?, ?)",
             (fingerprint, url, error, _iso_now()),
         )
+
+    def save_draft(self, fingerprint: str, draft: DraftPost) -> None:
+        self._execute(
+            """
+            INSERT OR REPLACE INTO drafts (fingerprint, caption, source_url, image_url, as_text, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                fingerprint,
+                draft.caption,
+                draft.source_url,
+                draft.image_url,
+                1 if draft.as_text else 0,
+                _iso_now(),
+            ),
+        )
+
+    def get_draft(self, fingerprint: str) -> Optional[DraftPost]:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                SELECT caption, source_url, image_url, as_text
+                FROM drafts
+                WHERE fingerprint = ?
+                LIMIT 1
+                """,
+                (fingerprint,),
+            )
+            row = cursor.fetchone()
+        if row is None:
+            return None
+        return DraftPost(caption=row[0], source_url=row[1], image_url=row[2], as_text=bool(row[3]))
+
+    def delete_draft(self, fingerprint: str) -> None:
+        self._execute("DELETE FROM drafts WHERE fingerprint = ?", (fingerprint,))
 
     def _exists(self, table: str, fingerprint: str) -> bool:
         with self._connect() as connection:

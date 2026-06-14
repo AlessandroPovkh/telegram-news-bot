@@ -83,6 +83,18 @@ class TelegramPublisher:
             },
         )
 
+    def get_updates(self, offset: Optional[int] = None, timeout: int = 20) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"timeout": timeout, "allowed_updates": ["callback_query"]}
+        if offset is not None:
+            payload["offset"] = offset
+        return self.transport.post("getUpdates", payload)
+
+    def answer_callback(self, callback_query_id: str, text: str) -> Dict[str, Any]:
+        return self.transport.post(
+            "answerCallbackQuery",
+            {"callback_query_id": callback_query_id, "text": text},
+        )
+
 
 def parse_admin_callback(value: str) -> Tuple[str, str]:
     action, separator, fingerprint = value.partition(":")
