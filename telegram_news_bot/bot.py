@@ -105,6 +105,32 @@ class BotRunner:
             published.append(draft)
         return published
 
+    def run_cycle(self, maximum: int = 10) -> Tuple[List[DraftPost], int]:
+        if not self.publisher:
+            raise ValueError("publisher is required to run a publishing cycle")
+        scored = self.scored_candidates()
+        published: List[DraftPost] = []
+        for item in choose_daily_posts(scored, maximum=maximum):
+            draft = draft_post(item.candidate, item.score)
+            self.publisher.publish(draft)
+            if self.storage:
+                self.storage.record_published(
+                    fingerprint_candidate(item.candidate),
+                    item.candidate.primary_url,
+                    datetime.now(timezone.utc),
+                )
+            published.append(draft)
+
+        reviews = 0
+        for item in review_items(scored):
+            fingerprint = fingerprint_candidate(item.candidate)
+            draft = draft_post(item.candidate, item.score)
+            if self.storage:
+                self.storage.save_draft(fingerprint, draft)
+            self.publisher.send_admin_preview(fingerprint, draft, item.score.total)
+            reviews += 1
+        return published, reviews
+
     def send_review_previews(self) -> int:
         if not self.publisher:
             raise ValueError("publisher is required to send previews")

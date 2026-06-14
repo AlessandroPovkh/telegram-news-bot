@@ -18,6 +18,16 @@ def test_storage_persists_seen_and_published_items(tmp_path):
     assert reopened.has_published("abc")
 
 
+def test_storage_counts_published_items_for_day(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    published_at = datetime(2026, 6, 14, 12, 0, tzinfo=timezone.utc)
+
+    store.record_published("abc", "https://example.com/release", published_at)
+
+    assert store.count_published_on(published_at.date()) == 1
+
+
 def test_storage_persists_draft_posts(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()

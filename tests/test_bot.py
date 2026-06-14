@@ -23,9 +23,14 @@ def test_bot_runner_dry_run_returns_drafts_without_publishing():
 class FakePublisher:
     def __init__(self):
         self.published = []
+        self.previews = []
 
     def publish(self, draft):
         self.published.append(draft)
+        return {"ok": True}
+
+    def send_admin_preview(self, fingerprint, draft, score_total):
+        self.previews.append((fingerprint, draft, score_total))
         return {"ok": True}
 
 
@@ -42,3 +47,39 @@ def test_bot_runner_approves_stored_admin_draft(tmp_path):
     assert approved == draft
     assert publisher.published == [draft]
     assert store.has_published("abc")
+
+
+def test_bot_runner_cycle_publishes_and_sends_reviews_in_one_scoring_pass(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidates = [
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            title="Alessandro Povkh - New Signal",
+            artist="Alessandro Povkh",
+            tags=["idm", "dark electronic"],
+            urls={"source": "https://example.com/publish"},
+            image_url="https://example.com/cover.jpg",
+        ),
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.SYNTH_NEWS,
+            title="Granular synth update",
+            tags=["synth"],
+            urls={"source": "https://example.com/review"},
+        ),
+    ]
+    editorial = EditorialConfig(
+        keywords=["idm", "dark electronic", "synth"],
+        trusted_sources=["trusted"],
+        alessandro_povkh_names=["Alessandro Povkh"],
+    )
+    runner = BotRunner(candidates, editorial, storage=store, publisher=publisher)
+
+    published, reviews = runner.run_cycle(maximum=10)
+
+    assert len(published) == 1
+    assert reviews == 1
+    assert len(publisher.previews) == 1

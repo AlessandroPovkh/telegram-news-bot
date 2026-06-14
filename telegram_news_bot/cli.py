@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from datetime import date
 from pathlib import Path
 from typing import Iterable, List, Optional
 
@@ -89,9 +90,18 @@ def _collect(args: argparse.Namespace) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     while True:
-        runner = _runner_from_sources(args.sources, with_publisher=True)
-        published = runner.publish_auto_queue(maximum=10)
-        reviews = runner.send_review_previews()
+        source_config = load_source_config(Path(args.sources))
+        settings = load_settings()
+        storage = Storage(settings.database_path)
+        storage.initialize()
+        publisher = TelegramPublisher(
+            settings.telegram_bot_token,
+            settings.telegram_channel_id,
+            admin_chat_id=settings.telegram_admin_chat_id,
+        )
+        runner = BotRunner.from_source_config(source_config, storage=storage, publisher=publisher)
+        remaining_today = max(0, source_config.daily_max - storage.count_published_on(date.today()))
+        published, reviews = runner.run_cycle(maximum=remaining_today)
         print("published: {} review_previews: {}".format(len(published), reviews))
         if args.once:
             return 0

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Optional, Union
 
@@ -70,6 +70,20 @@ class Storage:
 
     def has_published(self, fingerprint: str) -> bool:
         return self._exists("published_items", fingerprint)
+
+    def count_published_on(self, day: date) -> int:
+        start = datetime.combine(day, time.min).replace(tzinfo=timezone.utc).isoformat()
+        end = datetime.combine(day, time.max).replace(tzinfo=timezone.utc).isoformat()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM published_items
+                WHERE published_at >= ? AND published_at <= ?
+                """,
+                (start, end),
+            )
+            return int(cursor.fetchone()[0])
 
     def record_rejected(self, fingerprint: str, url: str) -> None:
         self._execute(
