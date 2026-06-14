@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     poll = subparsers.add_parser("poll-admin", help="Poll Telegram admin approve/reject callbacks.")
     poll.add_argument("--once", action="store_true", help="Poll once and exit.")
     poll.add_argument("--offset", type=int, default=None)
-    poll.add_argument("--timeout", type=int, default=20)
+    poll.add_argument("--timeout", type=int, default=10)
 
     return parser
 
@@ -148,7 +148,14 @@ def _poll_admin(args: argparse.Namespace) -> int:
     runner = BotRunner([], EditorialConfig(), storage=storage, publisher=publisher)
     offset = args.offset
     while True:
-        updates = publisher.get_updates(offset=offset, timeout=args.timeout)
+        try:
+            updates = publisher.get_updates(offset=offset, timeout=args.timeout)
+        except Exception as exc:
+            print("Update polling failed: {}".format(exc))
+            if args.once:
+                return 1
+            time.sleep(5)
+            continue
         for update in updates.get("result", []):
             offset = int(update["update_id"]) + 1
             callback = update.get("callback_query", {})

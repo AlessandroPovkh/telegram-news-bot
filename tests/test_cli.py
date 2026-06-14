@@ -20,6 +20,7 @@ def test_cli_has_dry_run_and_run_commands():
     assert dry_run.command == "dry-run"
     assert run.command == "run"
     assert poll.command == "poll-admin"
+    assert poll.timeout == 10
 
 
 def test_poll_admin_does_not_crash_on_expired_callback_answer(monkeypatch):
@@ -56,3 +57,25 @@ def test_poll_admin_does_not_crash_on_expired_callback_answer(monkeypatch):
     monkeypatch.setattr(cli, "TelegramPublisher", FakePublisher)
 
     assert cli.main(["poll-admin", "--once", "--timeout", "0"]) == 0
+
+
+def test_poll_admin_once_returns_failure_when_update_poll_fails(monkeypatch, capsys):
+    class FailingPublisher:
+        def __init__(self, token, channel_id, admin_chat_id=None):
+            self.token = token
+            self.channel_id = channel_id
+            self.admin_chat_id = admin_chat_id
+
+        def get_updates(self, offset=None, timeout=20):
+            raise RuntimeError("read timed out")
+
+    monkeypatch.setattr(
+        cli,
+        "load_settings",
+        lambda: Settings("token", "@channel", "123", database_path=":memory:"),
+    )
+    monkeypatch.setattr(cli, "Storage", FakeStorage)
+    monkeypatch.setattr(cli, "TelegramPublisher", FailingPublisher)
+
+    assert cli.main(["poll-admin", "--once", "--timeout", "0"]) == 1
+    assert "Update polling failed: read timed out" in capsys.readouterr().out
