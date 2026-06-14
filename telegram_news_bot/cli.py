@@ -3,13 +3,14 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from typing import Iterable, List, Optional
 
 from telegram_news_bot.bot import BotRunner
 from telegram_news_bot.config import load_settings, load_source_config
 from telegram_news_bot.models import Candidate, CandidateKind, EditorialConfig
+from telegram_news_bot.scheduler import due_post_allowance
 from telegram_news_bot.storage import Storage
 from telegram_news_bot.telegram import TelegramPublisher, parse_admin_callback
 
@@ -99,9 +100,19 @@ def _run(args: argparse.Namespace) -> int:
             settings.telegram_channel_id,
             admin_chat_id=settings.telegram_admin_chat_id,
         )
-        runner = BotRunner.from_source_config(source_config, storage=storage, publisher=publisher)
-        remaining_today = max(0, source_config.daily_max - storage.count_published_on(date.today()))
-        published, reviews = runner.run_cycle(maximum=remaining_today)
+        now = datetime.now()
+        allowance = due_post_allowance(
+            now,
+            start_hour=source_config.start_hour,
+            end_hour=source_config.end_hour,
+            daily_max=source_config.daily_max,
+            already_published=storage.count_published_on(now.date()),
+        )
+        if allowance > 0:
+            runner = BotRunner.from_source_config(source_config, storage=storage, publisher=publisher)
+            published, reviews = runner.run_cycle(maximum=allowance)
+        else:
+            published, reviews = [], 0
         print("published: {} review_previews: {}".format(len(published), reviews))
         if args.once:
             return 0

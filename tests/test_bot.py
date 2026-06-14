@@ -1,4 +1,5 @@
 from telegram_news_bot.bot import BotRunner
+from telegram_news_bot.dedupe import fingerprint_candidate
 from telegram_news_bot.models import Candidate, CandidateKind, DraftPost, EditorialConfig
 from telegram_news_bot.storage import Storage
 
@@ -83,3 +84,40 @@ def test_bot_runner_cycle_publishes_and_sends_reviews_in_one_scoring_pass(tmp_pa
     assert len(published) == 1
     assert reviews == 1
     assert len(publisher.previews) == 1
+
+
+def test_bot_runner_does_not_mark_publishable_items_beyond_due_allowance_as_seen(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidates = [
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            title="Alessandro Povkh - First",
+            artist="Alessandro Povkh",
+            tags=["idm", "dark electronic"],
+            urls={"source": "https://example.com/first"},
+            image_url="https://example.com/first.jpg",
+        ),
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            title="Alessandro Povkh - Second",
+            artist="Alessandro Povkh",
+            tags=["idm", "dark electronic"],
+            urls={"source": "https://example.com/second"},
+            image_url="https://example.com/second.jpg",
+        ),
+    ]
+    editorial = EditorialConfig(
+        keywords=["idm", "dark electronic"],
+        trusted_sources=["trusted"],
+        alessandro_povkh_names=["Alessandro Povkh"],
+    )
+    runner = BotRunner(candidates, editorial, storage=store, publisher=publisher)
+
+    runner.run_cycle(maximum=1)
+
+    assert store.has_seen(fingerprint_candidate(candidates[0]))
+    assert not store.has_seen(fingerprint_candidate(candidates[1]))

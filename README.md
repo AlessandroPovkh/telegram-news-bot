@@ -41,6 +41,18 @@ Edit `config/sources.example.yml` or copy it to another YAML file. It contains:
 
 Sources are configuration, not code. Add your real Bandcamp, label, artist, publication, manufacturer, and Alessandro Povkh URLs there.
 
+Default schedule:
+
+```yaml
+schedule:
+  daily_min: 5
+  daily_max: 10
+  start_hour: 8
+  end_hour: 22
+```
+
+With `daily_max: 10`, the bot spreads the day across 10 near-even slots from 08:00 through 22:00. A `run` cycle publishes only the number of posts already due by the current slot, so it does not dump the whole daily queue at once.
+
 ## Dry Run
 
 Draft sample posts without network or Telegram credentials:

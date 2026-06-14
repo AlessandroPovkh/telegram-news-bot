@@ -52,7 +52,7 @@ def load_source_config(path: Union[str, Path]) -> SourceConfig:
         ),
         daily_min=int(schedule_raw.get("daily_min", 5)),
         daily_max=int(schedule_raw.get("daily_max", 10)),
-        start_hour=int(schedule_raw.get("start_hour", 10)),
+        start_hour=int(schedule_raw.get("start_hour", 8)),
         end_hour=int(schedule_raw.get("end_hour", 22)),
     )
 

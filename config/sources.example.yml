@@ -24,7 +24,7 @@ editorial:
 schedule:
   daily_min: 5
   daily_max: 10
-  start_hour: 10
+  start_hour: 8
   end_hour: 22
 
 sources:

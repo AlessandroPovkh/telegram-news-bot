@@ -78,8 +78,6 @@ class BotRunner:
                 continue
             score = score_candidate(candidate, self.editorial)
             results.append((candidate, score))
-            if self.storage:
-                self.storage.mark_seen(fingerprint, candidate.primary_url)
         return results
 
     def dry_run(self, include_reviews: bool = True) -> List[DraftPost]:
@@ -97,6 +95,7 @@ class BotRunner:
             draft = draft_post(item.candidate, item.score)
             self.publisher.publish(draft)
             if self.storage:
+                self.storage.mark_seen(fingerprint_candidate(item.candidate), item.candidate.primary_url)
                 self.storage.record_published(
                     fingerprint_candidate(item.candidate),
                     item.candidate.primary_url,
@@ -110,10 +109,16 @@ class BotRunner:
             raise ValueError("publisher is required to run a publishing cycle")
         scored = self.scored_candidates()
         published: List[DraftPost] = []
-        for item in choose_daily_posts(scored, maximum=maximum):
+        chosen = choose_daily_posts(scored, maximum=maximum)
+        chosen_fingerprints = {
+            fingerprint_candidate(item.candidate)
+            for item in chosen
+        }
+        for item in chosen:
             draft = draft_post(item.candidate, item.score)
             self.publisher.publish(draft)
             if self.storage:
+                self.storage.mark_seen(fingerprint_candidate(item.candidate), item.candidate.primary_url)
                 self.storage.record_published(
                     fingerprint_candidate(item.candidate),
                     item.candidate.primary_url,
@@ -126,9 +131,15 @@ class BotRunner:
             fingerprint = fingerprint_candidate(item.candidate)
             draft = draft_post(item.candidate, item.score)
             if self.storage:
+                self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
             self.publisher.send_admin_preview(fingerprint, draft, item.score.total)
             reviews += 1
+        if self.storage:
+            for candidate, score in scored:
+                fingerprint = fingerprint_candidate(candidate)
+                if score.priority == "skip" and fingerprint not in chosen_fingerprints:
+                    self.storage.mark_seen(fingerprint, candidate.primary_url)
         return published, reviews
 
     def send_review_previews(self) -> int:
@@ -139,6 +150,7 @@ class BotRunner:
             fingerprint = fingerprint_candidate(item.candidate)
             draft = draft_post(item.candidate, item.score)
             if self.storage:
+                self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
             self.publisher.send_admin_preview(
                 fingerprint,

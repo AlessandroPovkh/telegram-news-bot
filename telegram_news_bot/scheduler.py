@@ -29,14 +29,36 @@ def daily_slots(
 
     count = maximum
     window_minutes = (end_hour - start_hour) * 60
-    step = window_minutes // max(count - 1, 1)
     slots = []
     for index in range(count):
-        minute_offset = min(index * step, window_minutes)
+        if count == 1:
+            minute_offset = 0
+        else:
+            minute_offset = round(index * window_minutes / (count - 1))
         hour = start_hour + minute_offset // 60
         minute = minute_offset % 60
         slots.append(datetime.combine(day, time(hour=hour, minute=minute)))
     return slots
+
+
+def due_post_allowance(
+    now: datetime,
+    start_hour: int,
+    end_hour: int,
+    daily_max: int,
+    already_published: int,
+) -> int:
+    if daily_max <= 0:
+        return 0
+    slots = daily_slots(
+        now.date(),
+        start_hour=start_hour,
+        end_hour=end_hour,
+        minimum=daily_max,
+        maximum=daily_max,
+    )
+    due_count = sum(1 for slot in slots if slot <= now)
+    return max(0, due_count - already_published)
 
 
 def choose_daily_posts(

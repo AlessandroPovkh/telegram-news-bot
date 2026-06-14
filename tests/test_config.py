@@ -20,6 +20,9 @@ def test_load_source_config_reads_editorial_keywords(tmp_path: Path):
 
     assert config.editorial.keywords == ["lorn", "warp", "idm"]
     assert config.music_sources[0].id == "bandcamp-dark"
+    assert config.start_hour == 8
+    assert config.end_hour == 22
+    assert config.daily_max == 10
 
 
 def test_load_settings_from_environment(monkeypatch):

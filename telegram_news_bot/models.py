@@ -75,7 +75,7 @@ class SourceConfig:
     alessandro_sources: List[SourceDefinition] = field(default_factory=list)
     daily_min: int = 5
     daily_max: int = 10
-    start_hour: int = 10
+    start_hour: int = 8
     end_hour: int = 22
 
 
