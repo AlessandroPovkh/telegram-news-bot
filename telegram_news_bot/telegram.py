@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+from typing import Any, Dict, Optional, Tuple
+
+import requests
+
+from telegram_news_bot.models import DraftPost
+
+
+class RequestsTransport:
+    def __init__(self, token: str, timeout: int = 20):
+        self.base_url = "https://api.telegram.org/bot{}".format(token)
+        self.timeout = timeout
+
+    def post(self, method: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        response = requests.post(
+            "{}/{}".format(self.base_url, method),
+            json=payload,
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not data.get("ok"):
+            raise RuntimeError("Telegram API error: {}".format(data))
+        return data
+
+
+class TelegramPublisher:
+    def __init__(
+        self,
+        token: str,
+        channel_id: str,
+        admin_chat_id: Optional[str] = None,
+        transport: Optional[Any] = None,
+    ):
+        self.channel_id = channel_id
+        self.admin_chat_id = admin_chat_id
+        self.transport = transport or RequestsTransport(token)
+
+    def publish(self, draft: DraftPost) -> Dict[str, Any]:
+        if draft.image_url and not draft.as_text:
+            return self.transport.post(
+                "sendPhoto",
+                {
+                    "chat_id": self.channel_id,
+                    "photo": draft.image_url,
+                    "caption": draft.caption,
+                    "parse_mode": "HTML",
+                },
+            )
+        return self.transport.post(
+            "sendMessage",
+            {
+                "chat_id": self.channel_id,
+                "text": draft.caption,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": False,
+            },
+        )
+
+    def send_admin_preview(self, fingerprint: str, draft: DraftPost, score_total: int) -> Dict[str, Any]:
+        if not self.admin_chat_id:
+            raise ValueError("admin_chat_id is required for previews")
+        text = "Preview score: {}\nSource: {}\n\n{}".format(
+            score_total,
+            draft.source_url,
+            draft.caption,
+        )
+        return self.transport.post(
+            "sendMessage",
+            {
+                "chat_id": self.admin_chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {"text": "Approve", "callback_data": "approve:{}".format(fingerprint)},
+                            {"text": "Reject", "callback_data": "reject:{}".format(fingerprint)},
+                        ]
+                    ]
+                },
+            },
+        )
+
+
+def parse_admin_callback(value: str) -> Tuple[str, str]:
+    action, separator, fingerprint = value.partition(":")
+    if separator != ":" or action not in {"approve", "reject"} or not fingerprint:
+        raise ValueError("invalid admin callback")
+    return action, fingerprint
