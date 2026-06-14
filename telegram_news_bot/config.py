@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Union
+
+import yaml
+from dotenv import load_dotenv
+
+from telegram_news_bot.models import (
+    CandidateKind,
+    EditorialConfig,
+    Settings,
+    SourceConfig,
+    SourceDefinition,
+)
+
+
+def load_settings(env_path: Optional[Union[str, Path]] = None) -> Settings:
+    load_dotenv(dotenv_path=env_path)
+    return Settings(
+        telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
+        telegram_channel_id=os.getenv("TELEGRAM_CHANNEL_ID", ""),
+        telegram_admin_chat_id=os.getenv("TELEGRAM_ADMIN_CHAT_ID", ""),
+        openai_api_key=os.getenv("OPENAI_API_KEY") or None,
+        database_path=os.getenv("DATABASE_PATH", "telegram_news_bot.sqlite3"),
+    )
+
+
+def load_source_config(path: Union[str, Path]) -> SourceConfig:
+    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    editorial_raw = raw.get("editorial", {})
+    sources_raw = raw.get("sources", {})
+    schedule_raw = raw.get("schedule", {})
+
+    editorial = EditorialConfig(
+        keywords=list(editorial_raw.get("keywords", [])),
+        trusted_labels=list(editorial_raw.get("trusted_labels", [])),
+        trusted_sources=list(editorial_raw.get("trusted_sources", [])),
+        alessandro_povkh_names=list(
+            editorial_raw.get("alessandro_povkh_names", ["Alessandro Povkh"])
+        ),
+    )
+
+    return SourceConfig(
+        editorial=editorial,
+        music_sources=_load_sources(sources_raw.get("music", []), CandidateKind.RELEASE),
+        synth_sources=_load_sources(sources_raw.get("synth", []), CandidateKind.SYNTH_NEWS),
+        alessandro_sources=_load_sources(
+            sources_raw.get("alessandro_povkh", []),
+            CandidateKind.ARTIST_UPDATE,
+        ),
+        daily_min=int(schedule_raw.get("daily_min", 5)),
+        daily_max=int(schedule_raw.get("daily_max", 10)),
+        start_hour=int(schedule_raw.get("start_hour", 10)),
+        end_hour=int(schedule_raw.get("end_hour", 22)),
+    )
+
+
+def _load_sources(items: Iterable[Dict[str, Any]], default_kind: CandidateKind) -> List[SourceDefinition]:
+    sources: List[SourceDefinition] = []
+    for item in items:
+        kind_value = item.get("kind", default_kind.value)
+        sources.append(
+            SourceDefinition(
+                id=str(item["id"]),
+                type=str(item.get("type", "rss")),
+                url=str(item["url"]),
+                kind=CandidateKind(kind_value),
+                tags=list(item.get("tags", [])),
+                label=item.get("label"),
+            )
+        )
+    return sources

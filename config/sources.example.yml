@@ -1,0 +1,48 @@
+editorial:
+  keywords:
+    - lorn
+    - ital tek
+    - warp
+    - idm
+    - glitch
+    - bass
+    - dark electronic
+    - cinematic
+    - sound design
+  trusted_labels:
+    - Warp
+    - Planet Mu
+    - Ninja Tune
+    - Hyperdub
+  trusted_sources:
+    - bandcamp-dark
+    - synth-news
+    - alessandro-povkh
+  alessandro_povkh_names:
+    - Alessandro Povkh
+
+schedule:
+  daily_min: 5
+  daily_max: 10
+  start_hour: 10
+  end_hour: 22
+
+sources:
+  music:
+    - id: bandcamp-dark
+      type: rss
+      url: https://daily.bandcamp.com/feed
+      kind: release
+      tags: [bandcamp, idm, dark electronic]
+  synth:
+    - id: synth-news
+      type: rss
+      url: https://www.synthtopia.com/feed/
+      kind: synth_news
+      tags: [synth, sound design]
+  alessandro_povkh:
+    - id: alessandro-povkh
+      type: rss
+      url: https://example.com/alessandro-povkh/feed.xml
+      kind: artist_update
+      tags: [alessandro povkh, release]
