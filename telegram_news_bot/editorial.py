@@ -36,6 +36,7 @@ def draft_post(candidate: Candidate, score: Score) -> DraftPost:
 def _release_caption(candidate: Candidate, score: Score) -> str:
     artist = candidate.artist or _artist_from_title(candidate.title)
     title = candidate.title
+    release_title = _release_title(candidate.title, artist)
     if artist and not title.lower().startswith(artist.lower()):
         heading = "{} - {}".format(artist, title)
     else:
@@ -46,7 +47,7 @@ def _release_caption(candidate: Candidate, score: Score) -> str:
     sentence = (
         "{} выпускает {}{}: плотная электроника с акцентом на фактуру, низкое "
         "давление и кинематографичный саунд-дизайн."
-    ).format(artist or "Артист", title, label)
+    ).format(artist or "Артист", release_title, label)
     if tags:
         sentence += " По тегам это близко к {}.".format(tags)
     if "alessandro-povkh-priority" in score.reasons:
@@ -60,11 +61,11 @@ def _release_caption(candidate: Candidate, score: Score) -> str:
 
 
 def _synth_caption(candidate: Candidate) -> str:
-    summary = candidate.summary or "Новая деталь для продюсеров электронной музыки и саунд-дизайнеров."
     sentence = (
-        "{}. В фокусе практическая польза для студии: тембр, контроль и "
-        "пространство для экспериментальной электроники."
-    ).format(summary.rstrip("."))
+        "Новая деталь для продюсеров электронной музыки и саунд-дизайнеров. "
+        "В фокусе практическая польза для студии: тембр, контроль и пространство "
+        "для экспериментальной электроники."
+    )
     return "<b>{}</b>\n\n{}\n\nИсточник: {}".format(
         escape(candidate.title),
         escape(sentence),
@@ -90,6 +91,14 @@ def _artist_from_title(title: str) -> str:
     if " - " in title:
         return title.split(" - ", 1)[0].strip()
     return ""
+
+
+def _release_title(title: str, artist: str) -> str:
+    if artist and title.lower().startswith(artist.lower()):
+        remainder = title[len(artist) :].strip()
+        if remainder.startswith("-"):
+            return remainder[1:].strip()
+    return title
 
 
 def _tag_phrase(tags: Iterable[str]) -> str:
