@@ -26,7 +26,11 @@ def draft_post(
     category = _content_category(candidate)
     if category in (ContentCategory.PODCAST, ContentCategory.MIX_OR_RADIO):
         caption = _generic_caption(candidate, editorial_text, link_label="Слушать")
-    elif category in (ContentCategory.SCENE_NEWS, ContentCategory.LABEL_NEWS):
+    elif category in (
+        ContentCategory.SCENE_NEWS,
+        ContentCategory.LABEL_NEWS,
+        ContentCategory.ARTIST_UPDATE,
+    ):
         caption = _generic_caption(candidate, editorial_text, link_label="Читать")
     elif category == ContentCategory.GEAR or candidate.kind == CandidateKind.SYNTH_NEWS:
         caption = _synth_caption(candidate, editorial_text=editorial_text)

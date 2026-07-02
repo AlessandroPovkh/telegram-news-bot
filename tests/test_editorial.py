@@ -152,6 +152,23 @@ def test_label_news_kind_without_category_uses_read_label():
     assert "выпускает" not in draft.caption
 
 
+def test_artist_update_kind_without_category_uses_read_label():
+    candidate = Candidate(
+        source_id="manual",
+        kind=CandidateKind.ARTIST_UPDATE,
+        title="Artist shares a new studio note",
+        artist="Signal Noir",
+        tags=["artist-update"],
+        urls={"source": "https://example.com/artist"},
+    )
+    score = Score(total=91, priority="publish", reasons=["trusted-source:manual"])
+
+    draft = draft_post(candidate, score)
+
+    assert "Читать:" in draft.caption
+    assert "выпускает" not in draft.caption
+
+
 def test_synth_news_draft_does_not_copy_english_summary():
     candidate = Candidate(
         source_id="gear",
