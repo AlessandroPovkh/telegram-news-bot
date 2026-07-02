@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from html import escape
-from typing import Dict, Iterable, List
+from typing import Dict, Iterable, List, Optional
 
-from telegram_news_bot.models import Candidate, CandidateKind, DraftPost, Score
+from telegram_news_bot.models import Candidate, CandidateKind, ContentCategory, DraftPost, Score
 
 
 PHOTO_CAPTION_LIMIT = 1024
@@ -18,11 +18,19 @@ LINK_LABELS = {
 }
 
 
-def draft_post(candidate: Candidate, score: Score) -> DraftPost:
-    if candidate.kind == CandidateKind.SYNTH_NEWS:
-        caption = _synth_caption(candidate)
+def draft_post(
+    candidate: Candidate,
+    score: Score,
+    editorial_text: Optional[str] = None,
+) -> DraftPost:
+    if candidate.category in (ContentCategory.PODCAST, ContentCategory.MIX_OR_RADIO):
+        caption = _generic_caption(candidate, editorial_text, link_label="Слушать")
+    elif candidate.category in (ContentCategory.SCENE_NEWS, ContentCategory.LABEL_NEWS):
+        caption = _generic_caption(candidate, editorial_text, link_label="Читать")
+    elif candidate.category == ContentCategory.GEAR or candidate.kind == CandidateKind.SYNTH_NEWS:
+        caption = _synth_caption(candidate, editorial_text=editorial_text)
     else:
-        caption = _release_caption(candidate, score)
+        caption = _release_caption(candidate, score, editorial_text=editorial_text)
 
     clipped = _clip(caption, PHOTO_CAPTION_LIMIT if candidate.image_url else 4096)
     return DraftPost(
@@ -33,7 +41,11 @@ def draft_post(candidate: Candidate, score: Score) -> DraftPost:
     )
 
 
-def _release_caption(candidate: Candidate, score: Score) -> str:
+def _release_caption(
+    candidate: Candidate,
+    score: Score,
+    editorial_text: Optional[str] = None,
+) -> str:
     artist = candidate.artist or _artist_from_title(candidate.title)
     title = candidate.title
     release_title = _release_title(candidate.title, artist)
@@ -52,23 +64,39 @@ def _release_caption(candidate: Candidate, score: Score) -> str:
         sentence += " По тегам это близко к {}.".format(tags)
     if "alessandro-povkh-priority" in score.reasons:
         sentence += " Для канала это приоритетный материал Alessandro Povkh."
+    paragraph = editorial_text.strip() if editorial_text else sentence
 
     return "<b>{}</b>\n\n{}\n\nСлушать: {}".format(
         escape(heading),
-        escape(sentence),
+        escape(paragraph),
         _format_links(candidate.urls, release=True),
     )
 
 
-def _synth_caption(candidate: Candidate) -> str:
+def _synth_caption(candidate: Candidate, editorial_text: Optional[str] = None) -> str:
     sentence = (
         "Новая деталь для продюсеров электронной музыки и саунд-дизайнеров. "
         "В фокусе практическая польза для студии: тембр, контроль и пространство "
         "для экспериментальной электроники."
     )
+    paragraph = editorial_text.strip() if editorial_text else sentence
     return "<b>{}</b>\n\n{}\n\nИсточник: {}".format(
         escape(candidate.title),
-        escape(sentence),
+        escape(paragraph),
+        escape(candidate.primary_url),
+    )
+
+
+def _generic_caption(
+    candidate: Candidate,
+    editorial_text: Optional[str],
+    link_label: str,
+) -> str:
+    paragraph = editorial_text.strip() if editorial_text else candidate.summary or candidate.title
+    return "<b>{}</b>\n\n{}\n\n{}: {}".format(
+        escape(candidate.title),
+        escape(paragraph),
+        escape(link_label),
         escape(candidate.primary_url),
     )
 
