@@ -27,6 +27,7 @@ def parse_rss_candidates(xml: str, source: SourceDefinition) -> List[Candidate]:
         candidate = Candidate(
             source_id=source.id,
             kind=source.kind,
+            category=source.category,
             title=title,
             artist=_artist_from_title(title),
             label=source.label,

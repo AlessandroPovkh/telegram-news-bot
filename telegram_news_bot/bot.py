@@ -57,6 +57,7 @@ class BotRunner:
             source_config.music_sources
             + source_config.synth_sources
             + source_config.alessandro_sources
+            + source_config.show_sources
         ):
             try:
                 candidates.extend(collect_source(source))

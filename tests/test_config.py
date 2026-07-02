@@ -25,6 +25,39 @@ def test_load_source_config_reads_editorial_keywords(tmp_path: Path):
     assert config.daily_max == 10
 
 
+def test_load_source_config_reads_categories_and_watchlist(tmp_path: Path):
+    path = tmp_path / "sources.yml"
+    path.write_text(
+        "editorial:\n"
+        "  keywords: [idm, bass]\n"
+        "  watched_artists: [Skee Mask, Alessandro Povkh]\n"
+        "  watched_labels: [Ilian Tape, Warp]\n"
+        "sources:\n"
+        "  music:\n"
+        "    - id: bandcamp-daily\n"
+        "      type: rss\n"
+        "      url: https://daily.bandcamp.com/feed\n"
+        "      kind: release\n"
+        "      category: release\n"
+        "      tags: [bandcamp, electronic]\n"
+        "  shows:\n"
+        "    - id: ra-podcast\n"
+        "      type: rss\n"
+        "      url: https://ra.co/xml/podcast.xml\n"
+        "      kind: mix_or_radio\n"
+        "      category: podcast\n"
+        "      tags: [podcast, mix]\n",
+        encoding="utf-8",
+    )
+
+    config = load_source_config(path)
+
+    assert config.editorial.watched_artists == ["Skee Mask", "Alessandro Povkh"]
+    assert config.editorial.watched_labels == ["Ilian Tape", "Warp"]
+    assert config.music_sources[0].category.value == "release"
+    assert config.show_sources[0].category.value == "podcast"
+
+
 def test_load_settings_from_environment(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_CHANNEL_ID", "@channel")

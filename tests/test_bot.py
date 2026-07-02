@@ -168,6 +168,32 @@ def test_bot_runner_source_collection_continues_when_one_source_fails(monkeypatc
     assert runner.candidates == [candidate]
 
 
+def test_bot_runner_collects_show_sources(monkeypatch):
+    show = SourceDefinition(
+        id="ra-podcast",
+        type="rss",
+        url="https://example.com/show.xml",
+        kind=CandidateKind.MIX_OR_RADIO,
+    )
+    candidate = Candidate(
+        source_id="ra-podcast",
+        kind=CandidateKind.MIX_OR_RADIO,
+        title="RA.1063 - Deep mix",
+        urls={"source": "https://example.com/mix"},
+    )
+
+    def fake_collect_source(source):
+        assert source == show
+        return [candidate]
+
+    monkeypatch.setattr("telegram_news_bot.bot.collect_source", fake_collect_source)
+    config = SourceConfig(editorial=EditorialConfig(), show_sources=[show])
+
+    runner = BotRunner.from_source_config(config)
+
+    assert runner.candidates == [candidate]
+
+
 def test_bot_runner_records_preview_failure_without_crashing(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()

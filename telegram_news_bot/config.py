@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 from telegram_news_bot.models import (
     CandidateKind,
+    ContentCategory,
     EditorialConfig,
     Settings,
     SourceConfig,
@@ -40,6 +41,8 @@ def load_source_config(path: Union[str, Path]) -> SourceConfig:
         alessandro_povkh_names=list(
             editorial_raw.get("alessandro_povkh_names", ["Alessandro Povkh"])
         ),
+        watched_artists=list(editorial_raw.get("watched_artists", [])),
+        watched_labels=list(editorial_raw.get("watched_labels", [])),
     )
 
     return SourceConfig(
@@ -50,6 +53,7 @@ def load_source_config(path: Union[str, Path]) -> SourceConfig:
             sources_raw.get("alessandro_povkh", []),
             CandidateKind.ARTIST_UPDATE,
         ),
+        show_sources=_load_sources(sources_raw.get("shows", []), CandidateKind.MIX_OR_RADIO),
         daily_min=int(schedule_raw.get("daily_min", 5)),
         daily_max=int(schedule_raw.get("daily_max", 10)),
         start_hour=int(schedule_raw.get("start_hour", 8)),
@@ -61,12 +65,14 @@ def _load_sources(items: Iterable[Dict[str, Any]], default_kind: CandidateKind) 
     sources: List[SourceDefinition] = []
     for item in items:
         kind_value = item.get("kind", default_kind.value)
+        category_value = item.get("category", kind_value)
         sources.append(
             SourceDefinition(
                 id=str(item["id"]),
                 type=str(item.get("type", "rss")),
                 url=str(item["url"]),
                 kind=CandidateKind(kind_value),
+                category=ContentCategory(category_value),
                 tags=list(item.get("tags", [])),
                 label=item.get("label"),
             )

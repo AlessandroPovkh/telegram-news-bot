@@ -20,6 +20,19 @@ editorial:
     - alessandro-povkh
   alessandro_povkh_names:
     - Alessandro Povkh
+  watched_artists:
+    - Alessandro Povkh
+    - Skee Mask
+    - Autechre
+    - Actress
+    - Rrose
+  watched_labels:
+    - Warp
+    - Planet Mu
+    - Hyperdub
+    - Ilian Tape
+    - PAN
+    - AD 93
 
 schedule:
   daily_min: 5
@@ -46,3 +59,10 @@ sources:
       url: https://example.com/alessandro-povkh/feed.xml
       kind: artist_update
       tags: [alessandro povkh, release]
+  shows:
+    - id: ra-podcast
+      type: rss
+      url: https://ra.co/xml/podcast.xml
+      kind: mix_or_radio
+      category: podcast
+      tags: [podcast, mix, house, techno]

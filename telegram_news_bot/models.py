@@ -10,6 +10,21 @@ class CandidateKind(str, Enum):
     RELEASE = "release"
     SYNTH_NEWS = "synth_news"
     ARTIST_UPDATE = "artist_update"
+    LABEL_NEWS = "label_news"
+    MIX_OR_RADIO = "mix_or_radio"
+    PODCAST = "podcast"
+    SCENE_NEWS = "scene_news"
+    GEAR = "gear"
+
+
+class ContentCategory(str, Enum):
+    RELEASE = "release"
+    LABEL_NEWS = "label_news"
+    MIX_OR_RADIO = "mix_or_radio"
+    PODCAST = "podcast"
+    SCENE_NEWS = "scene_news"
+    GEAR = "gear"
+    ARTIST_UPDATE = "artist_update"
 
 
 @dataclass(frozen=True)
@@ -18,6 +33,7 @@ class Candidate:
     kind: CandidateKind
     title: str
     urls: Dict[str, str]
+    category: ContentCategory = ContentCategory.RELEASE
     artist: Optional[str] = None
     label: Optional[str] = None
     tags: List[str] = field(default_factory=list)
@@ -55,6 +71,8 @@ class EditorialConfig:
     trusted_labels: List[str] = field(default_factory=list)
     trusted_sources: List[str] = field(default_factory=list)
     alessandro_povkh_names: List[str] = field(default_factory=lambda: ["Alessandro Povkh"])
+    watched_artists: List[str] = field(default_factory=list)
+    watched_labels: List[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -63,6 +81,7 @@ class SourceDefinition:
     type: str
     url: str
     kind: CandidateKind = CandidateKind.RELEASE
+    category: ContentCategory = ContentCategory.RELEASE
     tags: List[str] = field(default_factory=list)
     label: Optional[str] = None
 
@@ -73,6 +92,7 @@ class SourceConfig:
     music_sources: List[SourceDefinition] = field(default_factory=list)
     synth_sources: List[SourceDefinition] = field(default_factory=list)
     alessandro_sources: List[SourceDefinition] = field(default_factory=list)
+    show_sources: List[SourceDefinition] = field(default_factory=list)
     daily_min: int = 5
     daily_max: int = 10
     start_hour: int = 8
