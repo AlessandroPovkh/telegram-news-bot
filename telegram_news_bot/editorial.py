@@ -23,11 +23,12 @@ def draft_post(
     score: Score,
     editorial_text: Optional[str] = None,
 ) -> DraftPost:
-    if candidate.category in (ContentCategory.PODCAST, ContentCategory.MIX_OR_RADIO):
+    category = _content_category(candidate)
+    if category in (ContentCategory.PODCAST, ContentCategory.MIX_OR_RADIO):
         caption = _generic_caption(candidate, editorial_text, link_label="Слушать")
-    elif candidate.category in (ContentCategory.SCENE_NEWS, ContentCategory.LABEL_NEWS):
+    elif category in (ContentCategory.SCENE_NEWS, ContentCategory.LABEL_NEWS):
         caption = _generic_caption(candidate, editorial_text, link_label="Читать")
-    elif candidate.category == ContentCategory.GEAR or candidate.kind == CandidateKind.SYNTH_NEWS:
+    elif category == ContentCategory.GEAR or candidate.kind == CandidateKind.SYNTH_NEWS:
         caption = _synth_caption(candidate, editorial_text=editorial_text)
     else:
         caption = _release_caption(candidate, score, editorial_text=editorial_text)
@@ -39,6 +40,15 @@ def draft_post(
         source_url=candidate.primary_url,
         as_text=not bool(candidate.image_url),
     )
+
+
+def _content_category(candidate: Candidate) -> ContentCategory:
+    if candidate.category != ContentCategory.RELEASE or candidate.kind == CandidateKind.RELEASE:
+        return candidate.category
+    try:
+        return ContentCategory(candidate.kind.value)
+    except ValueError:
+        return candidate.category
 
 
 def _release_caption(
