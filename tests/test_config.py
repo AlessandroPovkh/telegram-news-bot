@@ -58,6 +58,12 @@ def test_load_source_config_reads_categories_and_watchlist(tmp_path: Path):
     assert config.show_sources[0].category.value == "podcast"
 
 
+def test_sources_example_loads_with_valid_categories():
+    config = load_source_config(Path("config/sources.example.yml"))
+
+    assert config.synth_sources[0].category.value == "gear"
+
+
 def test_load_settings_from_environment(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_CHANNEL_ID", "@channel")

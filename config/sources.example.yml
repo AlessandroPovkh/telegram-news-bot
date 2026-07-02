@@ -52,6 +52,7 @@ sources:
       type: rss
       url: https://www.synthtopia.com/feed/
       kind: synth_news
+      category: gear
       tags: [synth, sound design]
   alessandro_povkh:
     - id: alessandro-povkh
