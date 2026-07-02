@@ -17,6 +17,18 @@ from telegram_news_bot.models import (
 )
 
 
+DEFAULT_CATEGORY_BY_KIND = {
+    CandidateKind.RELEASE: ContentCategory.RELEASE,
+    CandidateKind.SYNTH_NEWS: ContentCategory.GEAR,
+    CandidateKind.ARTIST_UPDATE: ContentCategory.ARTIST_UPDATE,
+    CandidateKind.LABEL_NEWS: ContentCategory.LABEL_NEWS,
+    CandidateKind.MIX_OR_RADIO: ContentCategory.MIX_OR_RADIO,
+    CandidateKind.PODCAST: ContentCategory.PODCAST,
+    CandidateKind.SCENE_NEWS: ContentCategory.SCENE_NEWS,
+    CandidateKind.GEAR: ContentCategory.GEAR,
+}
+
+
 def load_settings(env_path: Optional[Union[str, Path]] = None) -> Settings:
     load_dotenv(dotenv_path=env_path)
     return Settings(
@@ -65,14 +77,20 @@ def _load_sources(items: Iterable[Dict[str, Any]], default_kind: CandidateKind) 
     sources: List[SourceDefinition] = []
     for item in items:
         kind_value = item.get("kind", default_kind.value)
-        category_value = item.get("category", kind_value)
+        kind = CandidateKind(kind_value)
+        category_value = item.get("category")
+        category = (
+            ContentCategory(category_value)
+            if category_value is not None
+            else DEFAULT_CATEGORY_BY_KIND[kind]
+        )
         sources.append(
             SourceDefinition(
                 id=str(item["id"]),
                 type=str(item.get("type", "rss")),
                 url=str(item["url"]),
-                kind=CandidateKind(kind_value),
-                category=ContentCategory(category_value),
+                kind=kind,
+                category=category,
                 tags=list(item.get("tags", [])),
                 label=item.get("label"),
             )

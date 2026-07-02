@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from telegram_news_bot.config import load_settings, load_source_config
+from telegram_news_bot.models import ContentCategory
 
 
 def test_load_source_config_reads_editorial_keywords(tmp_path: Path):
@@ -58,10 +59,31 @@ def test_load_source_config_reads_categories_and_watchlist(tmp_path: Path):
     assert config.show_sources[0].category.value == "podcast"
 
 
+def test_load_source_config_defaults_synth_news_category_to_gear(tmp_path: Path):
+    path = tmp_path / "sources.yml"
+    path.write_text(
+        "sources:\n"
+        "  synth:\n"
+        "    - id: synth-news\n"
+        "      type: rss\n"
+        "      url: https://www.synthtopia.com/feed/\n"
+        "      kind: synth_news\n",
+        encoding="utf-8",
+    )
+
+    config = load_source_config(path)
+
+    assert config.synth_sources[0].category == ContentCategory.GEAR
+
+
 def test_sources_example_loads_with_valid_categories():
     config = load_source_config(Path("config/sources.example.yml"))
 
-    assert config.synth_sources[0].category.value == "gear"
+    assert config.synth_sources[0].category == ContentCategory.GEAR
+    assert config.show_sources[0].id == "ra-podcast"
+    assert config.show_sources[0].category == ContentCategory.PODCAST
+    assert config.editorial.watched_artists
+    assert config.editorial.watched_labels
 
 
 def test_load_settings_from_environment(monkeypatch):

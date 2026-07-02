@@ -33,13 +33,13 @@ class Candidate:
     kind: CandidateKind
     title: str
     urls: Dict[str, str]
-    category: ContentCategory = ContentCategory.RELEASE
     artist: Optional[str] = None
     label: Optional[str] = None
     tags: List[str] = field(default_factory=list)
     image_url: Optional[str] = None
     published_at: Optional[datetime] = None
     summary: Optional[str] = None
+    category: ContentCategory = ContentCategory.RELEASE
 
     @property
     def primary_url(self) -> str:
