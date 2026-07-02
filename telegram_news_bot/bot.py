@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Iterable, List, Optional, Tuple
+from typing import Any, Iterable, List, Optional, Tuple
 
 from telegram_news_bot.dedupe import fingerprint_candidate
 from telegram_news_bot.editorial import draft_post
@@ -13,6 +13,10 @@ from telegram_news_bot.storage import Storage
 from telegram_news_bot.telegram import TelegramPublisher
 
 
+class CandidateSkipped(Exception):
+    pass
+
+
 class BotRunner:
     def __init__(
         self,
@@ -20,14 +24,20 @@ class BotRunner:
         editorial: EditorialConfig,
         storage: Optional[Storage] = None,
         publisher: Optional[TelegramPublisher] = None,
+        editorial_writer: Optional[Any] = None,
     ):
         self.candidates = list(candidates)
         self.editorial = editorial
         self.storage = storage
         self.publisher = publisher
+        self.editorial_writer = editorial_writer
 
     @classmethod
-    def from_candidates(cls, candidates: Iterable[Candidate]) -> "BotRunner":
+    def from_candidates(
+        cls,
+        candidates: Iterable[Candidate],
+        editorial_writer: Optional[Any] = None,
+    ) -> "BotRunner":
         editorial = EditorialConfig(
             keywords=[
                 "lorn",
@@ -43,7 +53,11 @@ class BotRunner:
             trusted_labels=["Warp"],
             alessandro_povkh_names=["Alessandro Povkh"],
         )
-        return cls(candidates=candidates, editorial=editorial)
+        return cls(
+            candidates=candidates,
+            editorial=editorial,
+            editorial_writer=editorial_writer,
+        )
 
     @classmethod
     def from_source_config(
@@ -51,6 +65,7 @@ class BotRunner:
         source_config: SourceConfig,
         storage: Optional[Storage] = None,
         publisher: Optional[TelegramPublisher] = None,
+        editorial_writer: Optional[Any] = None,
     ) -> "BotRunner":
         candidates: List[Candidate] = []
         for source in (
@@ -72,6 +87,7 @@ class BotRunner:
             editorial=source_config.editorial,
             storage=storage,
             publisher=publisher,
+            editorial_writer=editorial_writer,
         )
 
     def scored_candidates(self) -> List[Tuple[Candidate, Score]]:
@@ -92,7 +108,7 @@ class BotRunner:
         drafts: List[DraftPost] = []
         for candidate, score in self.scored_candidates():
             if score.priority == "publish" or (include_reviews and score.priority == "review"):
-                drafts.append(draft_post(candidate, score))
+                drafts.append(self._draft_post(candidate, score))
         return drafts
 
     def publish_auto_queue(self, maximum: int = 10) -> List[DraftPost]:
@@ -100,12 +116,18 @@ class BotRunner:
             raise ValueError("publisher is required to publish")
         published: List[DraftPost] = []
         for item in choose_daily_posts(self.scored_candidates(), maximum=maximum):
-            draft = draft_post(item.candidate, item.score)
+            fingerprint = fingerprint_candidate(item.candidate)
+            try:
+                draft = self._draft_post(item.candidate, item.score)
+            except CandidateSkipped:
+                if self.storage:
+                    self.storage.mark_seen(fingerprint, item.candidate.primary_url)
+                continue
             self.publisher.publish(draft)
             if self.storage:
-                self.storage.mark_seen(fingerprint_candidate(item.candidate), item.candidate.primary_url)
+                self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.record_published(
-                    fingerprint_candidate(item.candidate),
+                    fingerprint,
                     item.candidate.primary_url,
                     datetime.now(timezone.utc),
                 )
@@ -123,39 +145,28 @@ class BotRunner:
             for item in chosen
         }
         for item in chosen:
-            draft = draft_post(item.candidate, item.score)
+            fingerprint = fingerprint_candidate(item.candidate)
+            try:
+                draft = self._draft_post(item.candidate, item.score)
+            except CandidateSkipped:
+                if self.storage:
+                    self.storage.mark_seen(fingerprint, item.candidate.primary_url)
+                continue
             self.publisher.publish(draft)
             if self.storage:
-                self.storage.mark_seen(fingerprint_candidate(item.candidate), item.candidate.primary_url)
+                self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.record_published(
-                    fingerprint_candidate(item.candidate),
+                    fingerprint,
                     item.candidate.primary_url,
                     datetime.now(timezone.utc),
                 )
             published.append(draft)
 
         reviews = 0
-        for item in review_items(scored):
-            fingerprint = fingerprint_candidate(item.candidate)
-            draft = draft_post(item.candidate, item.score)
-            if self.storage:
-                self.storage.mark_seen(fingerprint, item.candidate.primary_url)
-                self.storage.save_draft(fingerprint, draft)
-            try:
-                self.publisher.send_admin_preview(fingerprint, draft, item.score.total)
-            except Exception as exc:
-                if self.storage:
-                    self.storage.record_failure(
-                        "preview {} failed: {}".format(fingerprint, exc),
-                        fingerprint=fingerprint,
-                        url=item.candidate.primary_url,
-                    )
-            else:
-                reviews += 1
         if self.storage:
             for candidate, score in scored:
                 fingerprint = fingerprint_candidate(candidate)
-                if score.priority == "skip" and fingerprint not in chosen_fingerprints:
+                if score.priority != "publish" and fingerprint not in chosen_fingerprints:
                     self.storage.mark_seen(fingerprint, candidate.primary_url)
         return published, reviews
 
@@ -165,7 +176,7 @@ class BotRunner:
         count = 0
         for item in review_items(self.scored_candidates()):
             fingerprint = fingerprint_candidate(item.candidate)
-            draft = draft_post(item.candidate, item.score)
+            draft = self._draft_post(item.candidate, item.score)
             if self.storage:
                 self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
@@ -206,3 +217,33 @@ class BotRunner:
         url = draft.source_url if draft else ""
         self.storage.record_rejected(fingerprint, url)
         self.storage.delete_draft(fingerprint)
+
+    def _editorial_decision(self, candidate: Candidate, score: Score) -> Optional[str]:
+        if not self.editorial_writer:
+            return None
+        if hasattr(self.editorial_writer, "evaluate"):
+            decision = self.editorial_writer.evaluate(candidate, score)
+            if decision.decision != "publish":
+                if self.storage:
+                    self.storage.mark_seen(fingerprint_candidate(candidate), candidate.primary_url)
+                return ""
+            return decision.editorial_text
+        return self.editorial_writer.write(candidate, score)
+
+    def _draft_post(self, candidate: Candidate, score: Score) -> DraftPost:
+        editorial_text = None
+        if self.editorial_writer:
+            try:
+                editorial_text = self._editorial_decision(candidate, score)
+                if editorial_text == "":
+                    raise CandidateSkipped()
+            except CandidateSkipped:
+                raise
+            except Exception as exc:
+                if self.storage:
+                    self.storage.record_failure(
+                        "AI editorial {} failed: {}".format(candidate.title, exc),
+                        fingerprint=fingerprint_candidate(candidate),
+                        url=candidate.primary_url,
+                    )
+        return draft_post(candidate, score, editorial_text=editorial_text)

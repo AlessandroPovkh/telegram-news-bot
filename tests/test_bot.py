@@ -1,8 +1,11 @@
+import sqlite3
+
 from telegram_news_bot.bot import BotRunner
 from telegram_news_bot.dedupe import fingerprint_candidate
 from telegram_news_bot.models import (
     Candidate,
     CandidateKind,
+    ContentCategory,
     DraftPost,
     EditorialConfig,
     SourceConfig,
@@ -47,6 +50,26 @@ class FailingPreviewPublisher(FakePublisher):
         raise RuntimeError("Telegram API sendMessage failed: Bad Request: chat not found")
 
 
+class FakeEditorialWriter:
+    def __init__(self):
+        self.calls = []
+
+    def write(self, candidate, score):
+        self.calls.append((candidate.title, score.total))
+        return "AI заметка о {} с коротким редакционным мнением.".format(candidate.title)
+
+
+class FailingEditorialWriter:
+    def write(self, candidate, score):
+        raise RuntimeError("OpenAI timeout")
+
+
+class SkippingEditorialWriter:
+    def evaluate(self, candidate, score):
+        from telegram_news_bot.ai_editorial import EditorialDecision
+        return EditorialDecision("skip", "scene_news", "too generic", "")
+
+
 def test_bot_runner_approves_stored_admin_draft(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()
@@ -62,7 +85,108 @@ def test_bot_runner_approves_stored_admin_draft(tmp_path):
     assert store.has_published("abc")
 
 
-def test_bot_runner_cycle_publishes_and_sends_reviews_in_one_scoring_pass(tmp_path):
+def test_bot_runner_uses_ai_editorial_writer_for_dry_run_drafts():
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        artist="Signal Noir",
+        tags=["idm"],
+        urls={"source": "https://example.com/release"},
+    )
+    editorial = EditorialConfig(keywords=["idm"], trusted_sources=["trusted"])
+    writer = FakeEditorialWriter()
+    runner = BotRunner([candidate], editorial, editorial_writer=writer)
+
+    drafts = runner.dry_run()
+
+    assert writer.calls == [("Signal Noir - Rift Pressure", 50)]
+    assert "AI заметка о Signal Noir - Rift Pressure" in drafts[0].caption
+    assert "плотная электроника" not in drafts[0].caption
+    assert "Слушать:" in drafts[0].caption
+
+
+def test_bot_runner_uses_ai_editorial_writer_only_for_auto_published_drafts(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidates = [
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            title="Alessandro Povkh - New Signal",
+            artist="Alessandro Povkh",
+            tags=["idm", "dark electronic"],
+            urls={"source": "https://example.com/publish"},
+            image_url="https://example.com/cover.jpg",
+        ),
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.SYNTH_NEWS,
+            title="Granular synth update",
+            tags=["synth"],
+            urls={"source": "https://example.com/review"},
+        ),
+    ]
+    editorial = EditorialConfig(
+        keywords=["idm", "dark electronic", "synth"],
+        trusted_sources=["trusted"],
+        alessandro_povkh_names=["Alessandro Povkh"],
+    )
+    writer = FakeEditorialWriter()
+    runner = BotRunner(
+        candidates,
+        editorial,
+        storage=store,
+        publisher=publisher,
+        editorial_writer=writer,
+    )
+
+    published, reviews = runner.run_cycle(maximum=10)
+
+    assert len(published) == 1
+    assert reviews == 0
+    assert writer.calls == [
+        ("Alessandro Povkh - New Signal", 100),
+    ]
+    assert "AI заметка о Alessandro Povkh - New Signal" in publisher.published[0].caption
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidates[1]))
+
+
+def test_bot_runner_falls_back_and_records_ai_editorial_failure(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        artist="Signal Noir",
+        tags=["idm"],
+        urls={"source": "https://example.com/release"},
+    )
+    editorial = EditorialConfig(keywords=["idm"], trusted_sources=["trusted"])
+    runner = BotRunner(
+        [candidate],
+        editorial,
+        storage=store,
+        editorial_writer=FailingEditorialWriter(),
+    )
+
+    drafts = runner.dry_run()
+
+    assert "плотная электроника" in drafts[0].caption
+    with sqlite3.connect(str(store.path)) as connection:
+        rows = connection.execute("SELECT error, url FROM failures").fetchall()
+    assert rows == [
+        (
+            "AI editorial Signal Noir - Rift Pressure failed: OpenAI timeout",
+            "https://example.com/release",
+        )
+    ]
+
+
+def test_bot_runner_cycle_publishes_publish_items_and_skips_reviews_without_admin_preview(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()
     publisher = FakePublisher()
@@ -94,8 +218,10 @@ def test_bot_runner_cycle_publishes_and_sends_reviews_in_one_scoring_pass(tmp_pa
     published, reviews = runner.run_cycle(maximum=10)
 
     assert len(published) == 1
-    assert reviews == 1
-    assert len(publisher.previews) == 1
+    assert reviews == 0
+    assert len(publisher.published) == 1
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidates[1]))
 
 
 def test_bot_runner_does_not_mark_publishable_items_beyond_due_allowance_as_seen(tmp_path):
@@ -133,6 +259,58 @@ def test_bot_runner_does_not_mark_publishable_items_beyond_due_allowance_as_seen
 
     assert store.has_seen(fingerprint_candidate(candidates[0]))
     assert not store.has_seen(fingerprint_candidate(candidates[1]))
+
+
+def test_run_cycle_skips_review_priority_in_autonomous_mode(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.SCENE_NEWS,
+        category=ContentCategory.SCENE_NEWS,
+        title="Interesting but uncertain scene item",
+        tags=["idm"],
+        urls={"source": "https://example.com/scene"},
+    )
+    editorial = EditorialConfig(keywords=["idm"], trusted_sources=["trusted"])
+    runner = BotRunner([candidate], editorial, storage=store, publisher=publisher)
+
+    published, reviews = runner.run_cycle(maximum=1)
+
+    assert published == []
+    assert reviews == 0
+    assert publisher.published == []
+    assert store.has_seen(fingerprint_candidate(candidate))
+
+
+def test_run_cycle_does_not_publish_ai_skipped_candidate(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.SCENE_NEWS,
+        category=ContentCategory.SCENE_NEWS,
+        title="Generic EDM promo",
+        tags=["idm", "bass"],
+        urls={"source": "https://example.com/news"},
+        image_url="https://example.com/news.jpg",
+    )
+    runner = BotRunner(
+        [candidate],
+        EditorialConfig(keywords=["idm", "bass"], trusted_sources=["trusted"]),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=SkippingEditorialWriter(),
+    )
+
+    published, reviews = runner.run_cycle(maximum=1)
+
+    assert published == []
+    assert reviews == 0
+    assert publisher.published == []
+    assert store.has_seen(fingerprint_candidate(candidate))
 
 
 def test_bot_runner_source_collection_continues_when_one_source_fails(monkeypatch):
@@ -194,7 +372,7 @@ def test_bot_runner_collects_show_sources(monkeypatch):
     assert runner.candidates == [candidate]
 
 
-def test_bot_runner_records_preview_failure_without_crashing(tmp_path):
+def test_bot_runner_skips_review_item_without_calling_admin_preview(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()
     candidate = Candidate(
@@ -216,3 +394,4 @@ def test_bot_runner_records_preview_failure_without_crashing(tmp_path):
 
     assert published == []
     assert reviews == 0
+    assert store.has_seen(fingerprint_candidate(candidate))
