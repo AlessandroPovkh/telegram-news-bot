@@ -176,7 +176,12 @@ class BotRunner:
         count = 0
         for item in review_items(self.scored_candidates()):
             fingerprint = fingerprint_candidate(item.candidate)
-            draft = self._draft_post(item.candidate, item.score)
+            try:
+                draft = self._draft_post(item.candidate, item.score)
+            except CandidateSkipped:
+                if self.storage:
+                    self.storage.mark_seen(fingerprint, item.candidate.primary_url)
+                continue
             if self.storage:
                 self.storage.mark_seen(fingerprint, item.candidate.primary_url)
                 self.storage.save_draft(fingerprint, draft)
@@ -224,8 +229,6 @@ class BotRunner:
         if hasattr(self.editorial_writer, "evaluate"):
             decision = self.editorial_writer.evaluate(candidate, score)
             if decision.decision != "publish":
-                if self.storage:
-                    self.storage.mark_seen(fingerprint_candidate(candidate), candidate.primary_url)
                 return ""
             return decision.editorial_text
         return self.editorial_writer.write(candidate, score)

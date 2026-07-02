@@ -395,3 +395,29 @@ def test_bot_runner_skips_review_item_without_calling_admin_preview(tmp_path):
     assert published == []
     assert reviews == 0
     assert store.has_seen(fingerprint_candidate(candidate))
+
+
+def test_send_review_previews_skips_ai_rejected_review_candidate(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.SYNTH_NEWS,
+        title="Granular synth update",
+        tags=["synth"],
+        urls={"source": "https://example.com/review"},
+    )
+    runner = BotRunner(
+        [candidate],
+        EditorialConfig(keywords=["synth"], trusted_sources=["trusted"]),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=SkippingEditorialWriter(),
+    )
+
+    reviews = runner.send_review_previews()
+
+    assert reviews == 0
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidate))

@@ -157,3 +157,35 @@ def test_openai_gatekeeper_returns_skip_decision_without_text():
 
     assert decision.decision == "skip"
     assert decision.editorial_text == ""
+
+
+@pytest.mark.parametrize("output_text", ["[]", "123"])
+def test_openai_gatekeeper_rejects_non_object_json(output_text):
+    writer = OpenAIEditorialWriter(FakeClient(output_text), model="gpt-test")
+    candidate = Candidate(
+        source_id="bandcamp",
+        kind=CandidateKind.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        urls={"source": "https://example.com/release"},
+    )
+    score = Score(total=91, priority="publish", reasons=["keyword:idm"])
+
+    with pytest.raises(AIEditorialError, match="invalid JSON object"):
+        writer.evaluate(candidate, score)
+
+
+def test_openai_gatekeeper_rejects_invalid_category():
+    writer = OpenAIEditorialWriter(
+        FakeClient('{"decision":"publish","category":"sponsored","reason":"fit","editorial_text":"Короткая редакционная заметка без разметки."}'),
+        model="gpt-test",
+    )
+    candidate = Candidate(
+        source_id="bandcamp",
+        kind=CandidateKind.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        urls={"source": "https://example.com/release"},
+    )
+    score = Score(total=91, priority="publish", reasons=["keyword:idm"])
+
+    with pytest.raises(AIEditorialError, match="invalid category"):
+        writer.evaluate(candidate, score)

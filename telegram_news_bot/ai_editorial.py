@@ -10,6 +10,17 @@ from telegram_news_bot.models import Candidate, Score
 
 DEFAULT_OPENAI_MODEL = "gpt-5.5"
 MAX_OUTPUT_TOKENS = 220
+ALLOWED_CATEGORIES = frozenset(
+    (
+        "release",
+        "label_news",
+        "mix_or_radio",
+        "podcast",
+        "scene_news",
+        "gear",
+        "artist_update",
+    )
+)
 
 EDITORIAL_INSTRUCTIONS = """
 Ты редактор автономного Telegram-канала об электронной музыке.
@@ -115,12 +126,16 @@ def _parse_decision(value: str) -> EditorialDecision:
         raw = json.loads(text)
     except json.JSONDecodeError as exc:
         raise AIEditorialError("OpenAI returned invalid JSON") from exc
+    if not isinstance(raw, dict):
+        raise AIEditorialError("OpenAI returned invalid JSON object")
     decision = str(raw.get("decision", "")).strip().lower()
     category = str(raw.get("category", "")).strip()
     reason = _clean_plain(str(raw.get("reason", "")))
     editorial_text = str(raw.get("editorial_text", "") or "")
     if decision not in ("publish", "skip"):
         raise AIEditorialError("OpenAI returned invalid decision")
+    if category not in ALLOWED_CATEGORIES:
+        raise AIEditorialError("OpenAI returned invalid category")
     if decision == "publish":
         editorial_text = _clean_output(editorial_text)
     else:
