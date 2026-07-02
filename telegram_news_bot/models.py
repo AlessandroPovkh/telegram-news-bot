@@ -81,9 +81,9 @@ class SourceDefinition:
     type: str
     url: str
     kind: CandidateKind = CandidateKind.RELEASE
-    category: ContentCategory = ContentCategory.RELEASE
     tags: List[str] = field(default_factory=list)
     label: Optional[str] = None
+    category: ContentCategory = ContentCategory.RELEASE
 
 
 @dataclass(frozen=True)
