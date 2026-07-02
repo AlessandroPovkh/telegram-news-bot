@@ -15,9 +15,12 @@ editorial:
     - Ninja Tune
     - Hyperdub
   trusted_sources:
-    - bandcamp-dark
+    - bandcamp-daily
+    - xlr8r
+    - fact
+    - the-quietus
     - synth-news
-    - alessandro-povkh
+    - ra-podcast
   alessandro_povkh_names:
     - Alessandro Povkh
   watched_artists:
@@ -42,28 +45,41 @@ schedule:
 
 sources:
   music:
-    - id: bandcamp-dark
+    - id: bandcamp-daily
       type: rss
       url: https://daily.bandcamp.com/feed
       kind: release
-      tags: [bandcamp]
+      category: release
+      tags: [bandcamp, electronic, release, label-news]
+    - id: xlr8r
+      type: rss
+      url: https://xlr8r.com/feed/
+      kind: scene_news
+      category: scene_news
+      tags: [xlr8r, electronic, underground, podcast]
+    - id: fact
+      type: rss
+      url: https://www.factmag.com/feed/
+      kind: scene_news
+      category: scene_news
+      tags: [fact, electronic, audiovisual, house, techno]
+    - id: the-quietus
+      type: rss
+      url: https://thequietus.com/feed/
+      kind: scene_news
+      category: scene_news
+      tags: [quietus, independent, electronic, experimental]
   synth:
     - id: synth-news
       type: rss
       url: https://www.synthtopia.com/feed/
-      kind: synth_news
+      kind: gear
       category: gear
-      tags: [synth, sound design]
-  alessandro_povkh:
-    - id: alessandro-povkh
-      type: rss
-      url: https://example.com/alessandro-povkh/feed.xml
-      kind: artist_update
-      tags: [alessandro povkh, release]
+      tags: [synth, sound design, gear]
   shows:
     - id: ra-podcast
       type: rss
       url: https://ra.co/xml/podcast.xml
       kind: mix_or_radio
       category: podcast
-      tags: [podcast, mix, house, techno]
+      tags: [resident-advisor, podcast, mix, house, techno]

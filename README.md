@@ -34,12 +34,14 @@ Edit `config/sources.example.yml` or copy it to another YAML file. It contains:
 
 - music RSS feeds;
 - synth RSS feeds;
-- Alessandro Povkh priority sources;
+- show and podcast RSS feeds;
 - editorial keywords;
 - trusted labels and sources;
 - daily schedule bounds.
 
 Sources are configuration, not code. Add your real Bandcamp, label, artist, publication, manufacturer, and Alessandro Povkh URLs there.
+
+The default config uses verified RSS endpoints for Bandcamp Daily, XLR8R, FACT, The Quietus, Synthtopia, and RA Podcast. RA news/review pages are not configured as RSS because the old XML endpoints currently return 404.
 
 Default schedule:
 
@@ -117,4 +119,3 @@ python3 -m pytest -v
 - Release posts include listening links when source metadata has them.
 - If cover art is present, the bot publishes a Telegram photo with caption.
 - If image upload is not available, it falls back to a text message.
-- The sample Alessandro Povkh source in `config/sources.example.yml` is a placeholder URL; replace it with real artist/release feeds before production.

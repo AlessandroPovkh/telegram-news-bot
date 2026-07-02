@@ -86,6 +86,25 @@ def test_sources_example_loads_with_valid_categories():
     assert config.editorial.watched_labels
 
 
+def test_example_config_contains_autonomous_editorial_sources():
+    config = load_source_config(Path("config/sources.example.yml"))
+    source_ids = {
+        source.id
+        for source in (
+            config.music_sources
+            + config.synth_sources
+            + config.alessandro_sources
+            + config.show_sources
+        )
+    }
+
+    assert "bandcamp-daily" in source_ids
+    assert "ra-podcast" in source_ids
+    assert "xlr8r" in source_ids
+    assert "fact" in source_ids
+    assert "the-quietus" in source_ids
+
+
 def test_load_settings_from_environment(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_CHANNEL_ID", "@channel")
