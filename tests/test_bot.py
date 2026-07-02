@@ -70,6 +70,11 @@ class SkippingEditorialWriter:
         return EditorialDecision("skip", "scene_news", "too generic", "")
 
 
+class FailingGatekeeperWriter:
+    def evaluate(self, candidate, score):
+        raise RuntimeError("invalid gatekeeper response")
+
+
 def test_bot_runner_approves_stored_admin_draft(tmp_path):
     store = Storage(tmp_path / "bot.sqlite")
     store.initialize()
@@ -281,6 +286,7 @@ def test_run_cycle_skips_review_priority_in_autonomous_mode(tmp_path):
     assert published == []
     assert reviews == 0
     assert publisher.published == []
+    assert publisher.previews == []
     assert store.has_seen(fingerprint_candidate(candidate))
 
 
@@ -310,6 +316,76 @@ def test_run_cycle_does_not_publish_ai_skipped_candidate(tmp_path):
     assert published == []
     assert reviews == 0
     assert publisher.published == []
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidate))
+
+
+def test_run_cycle_does_not_publish_when_ai_gatekeeper_fails(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.RELEASE,
+        category=ContentCategory.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        artist="Signal Noir",
+        tags=["idm", "bass"],
+        urls={"source": "https://example.com/release"},
+        image_url="https://example.com/release.jpg",
+    )
+    runner = BotRunner(
+        [candidate],
+        EditorialConfig(keywords=["idm", "bass"], trusted_sources=["trusted"]),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=FailingGatekeeperWriter(),
+    )
+
+    published, reviews = runner.run_cycle(maximum=1)
+
+    assert published == []
+    assert reviews == 0
+    assert publisher.published == []
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidate))
+    with sqlite3.connect(str(store.path)) as connection:
+        rows = connection.execute("SELECT error, url FROM failures").fetchall()
+    assert rows == [
+        (
+            "AI editorial Signal Noir - Rift Pressure failed: invalid gatekeeper response",
+            "https://example.com/release",
+        )
+    ]
+
+
+def test_publish_auto_queue_does_not_publish_when_ai_gatekeeper_fails(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.RELEASE,
+        category=ContentCategory.RELEASE,
+        title="Signal Noir - Rift Pressure",
+        artist="Signal Noir",
+        tags=["idm", "bass"],
+        urls={"source": "https://example.com/release"},
+        image_url="https://example.com/release.jpg",
+    )
+    runner = BotRunner(
+        [candidate],
+        EditorialConfig(keywords=["idm", "bass"], trusted_sources=["trusted"]),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=FailingGatekeeperWriter(),
+    )
+
+    published = runner.publish_auto_queue(maximum=1)
+
+    assert published == []
+    assert publisher.published == []
+    assert publisher.previews == []
     assert store.has_seen(fingerprint_candidate(candidate))
 
 
@@ -414,6 +490,32 @@ def test_send_review_previews_skips_ai_rejected_review_candidate(tmp_path):
         storage=store,
         publisher=publisher,
         editorial_writer=SkippingEditorialWriter(),
+    )
+
+    reviews = runner.send_review_previews()
+
+    assert reviews == 0
+    assert publisher.previews == []
+    assert store.has_seen(fingerprint_candidate(candidate))
+
+
+def test_send_review_previews_skips_when_ai_gatekeeper_fails(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidate = Candidate(
+        source_id="trusted",
+        kind=CandidateKind.SYNTH_NEWS,
+        title="Granular synth update",
+        tags=["synth"],
+        urls={"source": "https://example.com/review"},
+    )
+    runner = BotRunner(
+        [candidate],
+        EditorialConfig(keywords=["synth"], trusted_sources=["trusted"]),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=FailingGatekeeperWriter(),
     )
 
     reviews = runner.send_review_previews()

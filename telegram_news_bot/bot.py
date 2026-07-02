@@ -249,4 +249,6 @@ class BotRunner:
                         fingerprint=fingerprint_candidate(candidate),
                         url=candidate.primary_url,
                     )
+                if hasattr(self.editorial_writer, "evaluate"):
+                    raise CandidateSkipped() from exc
         return draft_post(candidate, score, editorial_text=editorial_text)
