@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 import yaml
 from dotenv import load_dotenv
 
+from telegram_news_bot.ai_editorial import DEFAULT_OPENAI_MODEL
 from telegram_news_bot.models import (
     CandidateKind,
     ContentCategory,
@@ -37,6 +38,7 @@ def load_settings(env_path: Optional[Union[str, Path]] = None) -> Settings:
         telegram_admin_chat_id=os.getenv("TELEGRAM_ADMIN_CHAT_ID", ""),
         openai_api_key=os.getenv("OPENAI_API_KEY") or None,
         database_path=os.getenv("DATABASE_PATH", "telegram_news_bot.sqlite3"),
+        openai_model=os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL),
     )
 
 
@@ -66,10 +68,11 @@ def load_source_config(path: Union[str, Path]) -> SourceConfig:
             CandidateKind.ARTIST_UPDATE,
         ),
         show_sources=_load_sources(sources_raw.get("shows", []), CandidateKind.MIX_OR_RADIO),
-        daily_min=int(schedule_raw.get("daily_min", 5)),
-        daily_max=int(schedule_raw.get("daily_max", 10)),
-        start_hour=int(schedule_raw.get("start_hour", 8)),
+        daily_min=int(schedule_raw.get("daily_min", 0)),
+        daily_max=int(schedule_raw.get("daily_max", 6)),
+        start_hour=int(schedule_raw.get("start_hour", 10)),
         end_hour=int(schedule_raw.get("end_hour", 22)),
+        schedule_timezone=str(schedule_raw.get("timezone", "Europe/Rome")),
     )
 
 

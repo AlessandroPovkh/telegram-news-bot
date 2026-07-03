@@ -1,3 +1,5 @@
+import requests
+
 from telegram_news_bot.models import DraftPost
 from telegram_news_bot.telegram import RequestsTransport, TelegramPublisher
 
@@ -73,3 +75,25 @@ def test_requests_transport_error_does_not_expose_bot_token(monkeypatch):
     assert "SECRET_TOKEN" not in message
     assert "api.telegram.org" not in message
     assert "chat not found" in message
+
+
+def test_requests_transport_network_error_does_not_expose_bot_token(monkeypatch):
+    def fake_post(url, json, timeout):
+        assert "SECRET_TOKEN" in url
+        raise requests.exceptions.ReadTimeout(
+            "HTTPSConnectionPool(host='api.telegram.org', url='/botSECRET_TOKEN/getUpdates')"
+        )
+
+    monkeypatch.setattr("telegram_news_bot.telegram.requests.post", fake_post)
+    transport = RequestsTransport("SECRET_TOKEN")
+
+    try:
+        transport.post("getUpdates", {"timeout": 10})
+    except RuntimeError as exc:
+        message = str(exc)
+    else:
+        raise AssertionError("expected RuntimeError")
+
+    assert "SECRET_TOKEN" not in message
+    assert "api.telegram.org" not in message
+    assert "getUpdates" in message

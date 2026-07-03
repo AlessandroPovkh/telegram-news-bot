@@ -28,6 +28,16 @@ def score_candidate(candidate: Candidate, editorial: EditorialConfig) -> Score:
         total += 10
         reasons.append("trusted-label:{}".format(candidate.label))
 
+    watched_artist = _matched_option(searchable, editorial.watched_artists)
+    if watched_artist:
+        total += 35
+        reasons.append("watched-artist:{}".format(watched_artist))
+
+    watched_label = _matched_option(searchable, editorial.watched_labels)
+    if watched_label:
+        total += 25
+        reasons.append("watched-label:{}".format(watched_label))
+
     if candidate.urls:
         total += 15
         reasons.append("has-link")
@@ -50,6 +60,10 @@ def score_candidate(candidate: Candidate, editorial: EditorialConfig) -> Score:
     if _has_generic_penalty(searchable):
         total -= 30
         reasons.append("generic-mainstream-penalty")
+
+    if _has_generic_edm_penalty(searchable):
+        total -= 45
+        reasons.append("generic-edm-penalty")
 
     total = max(0, min(total, 100))
     if total >= PUBLISH_THRESHOLD:
@@ -77,6 +91,13 @@ def _contains(value: str, options: List[str]) -> bool:
     return any(option.lower() in lower for option in options)
 
 
+def _matched_option(searchable: str, options: List[str]) -> str:
+    for option in options:
+        if option.lower() in searchable:
+            return option
+    return ""
+
+
 def _is_fresh(candidate: Candidate) -> bool:
     if candidate.published_at is None:
         return False
@@ -93,4 +114,17 @@ def _is_alessandro_povkh(candidate: Candidate, editorial: EditorialConfig) -> bo
 
 def _has_generic_penalty(searchable: str) -> bool:
     generic_terms = ("mainstream pop", "bright pop", "celebrity", "viral dance")
+    return any(term in searchable for term in generic_terms)
+
+
+def _has_generic_edm_penalty(searchable: str) -> bool:
+    generic_terms = (
+        "celebrity dj",
+        "festival anthem",
+        "viral",
+        "mainstage",
+        "big room",
+        "edm anthem",
+        "chart-topping",
+    )
     return any(term in searchable for term in generic_terms)

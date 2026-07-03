@@ -6,13 +6,18 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable, List, Optional
+from zoneinfo import ZoneInfo
 
+from telegram_news_bot.ai_editorial import create_openai_editor
 from telegram_news_bot.bot import BotRunner
 from telegram_news_bot.config import load_settings, load_source_config
 from telegram_news_bot.models import Candidate, CandidateKind, EditorialConfig
 from telegram_news_bot.scheduler import due_post_allowance
 from telegram_news_bot.storage import Storage
 from telegram_news_bot.telegram import TelegramPublisher, parse_admin_callback
+
+
+MINIMUM_POST_SPACING_MINUTES = 120
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Run publishing cycles.")
     run.add_argument("--sources", default="config/sources.example.yml")
     run.add_argument("--once", action="store_true", help="Run one cycle and exit.")
-    run.add_argument("--interval-minutes", type=int, default=180)
+    run.add_argument("--interval-minutes", type=int, default=10)
 
     preview = subparsers.add_parser("send-preview", help="Send review previews to admin.")
     preview.add_argument("--sources", default="config/sources.example.yml")
@@ -100,16 +105,27 @@ def _run(args: argparse.Namespace) -> int:
             settings.telegram_channel_id,
             admin_chat_id=settings.telegram_admin_chat_id,
         )
-        now = datetime.now()
+        schedule_timezone = ZoneInfo(source_config.schedule_timezone)
+        now = datetime.now(schedule_timezone)
         allowance = due_post_allowance(
             now,
             start_hour=source_config.start_hour,
             end_hour=source_config.end_hour,
             daily_max=source_config.daily_max,
-            already_published=storage.count_published_on(now.date()),
+            already_published=storage.count_published_on(now.date(), schedule_timezone),
+            last_published_at=storage.latest_published_at(),
+            minimum_spacing_minutes=MINIMUM_POST_SPACING_MINUTES,
         )
         if allowance > 0:
-            runner = BotRunner.from_source_config(source_config, storage=storage, publisher=publisher)
+            runner = BotRunner.from_source_config(
+                source_config,
+                storage=storage,
+                publisher=publisher,
+                editorial_writer=create_openai_editor(
+                    settings.openai_api_key,
+                    settings.openai_model,
+                ),
+            )
             published, reviews = runner.run_cycle(maximum=allowance)
         else:
             published, reviews = [], 0
@@ -193,7 +209,12 @@ def _runner_from_sources(source_path: str, with_publisher: bool = False) -> BotR
             settings.telegram_channel_id,
             admin_chat_id=settings.telegram_admin_chat_id,
         )
-    return BotRunner.from_source_config(source_config, storage=storage, publisher=publisher)
+    return BotRunner.from_source_config(
+        source_config,
+        storage=storage,
+        publisher=publisher,
+        editorial_writer=create_openai_editor(settings.openai_api_key, settings.openai_model),
+    )
 
 
 def _sample_candidates() -> List[Candidate]:

@@ -93,10 +93,11 @@ class SourceConfig:
     synth_sources: List[SourceDefinition] = field(default_factory=list)
     alessandro_sources: List[SourceDefinition] = field(default_factory=list)
     show_sources: List[SourceDefinition] = field(default_factory=list)
-    daily_min: int = 5
-    daily_max: int = 10
-    start_hour: int = 8
+    daily_min: int = 0
+    daily_max: int = 6
+    start_hour: int = 10
     end_hour: int = 22
+    schedule_timezone: str = "Europe/Rome"
 
 
 @dataclass(frozen=True)
@@ -106,3 +107,4 @@ class Settings:
     telegram_admin_chat_id: str
     openai_api_key: Optional[str] = None
     database_path: str = "telegram_news_bot.sqlite3"
+    openai_model: str = "gpt-5.5"

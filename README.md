@@ -1,6 +1,6 @@
 # Telegram News Bot
 
-Python bot for a Telegram music-news channel. It collects release and synth-news candidates, scores them for a dark electronic editorial direction, drafts Russian journalistic posts, publishes strong items, and sends uncertain items to an admin preview flow.
+Python bot for a Telegram music-news channel. It collects release and synth-news candidates, scores them for a dark electronic editorial direction, drafts Russian journalistic posts with optional OpenAI rewriting, and publishes eligible items automatically.
 
 ## What It Posts
 
@@ -23,6 +23,8 @@ Edit `.env`:
 TELEGRAM_BOT_TOKEN=123:bot-token
 TELEGRAM_CHANNEL_ID=@your_channel
 TELEGRAM_ADMIN_CHAT_ID=123456789
+OPENAI_API_KEY=sk-your-key
+OPENAI_MODEL=gpt-5.5
 DATABASE_PATH=telegram_news_bot.sqlite3
 ```
 
@@ -47,13 +49,14 @@ Default schedule:
 
 ```yaml
 schedule:
-  daily_min: 5
-  daily_max: 10
-  start_hour: 8
+  timezone: Europe/Rome
+  daily_min: 0
+  daily_max: 6
+  start_hour: 10
   end_hour: 22
 ```
 
-With `daily_max: 10`, the bot spreads the day across 10 near-even slots from 08:00 through 22:00. A `run` cycle publishes only the number of posts already due by the current slot, so it does not dump the whole daily queue at once.
+With `daily_max: 10`, the bot spreads the day across 10 near-even slots from `start_hour` through `end_hour` in `schedule.timezone`. The runner may check for due slots more often, but it publishes at most one due post per cycle and enforces spacing since the previous publication, so a restart does not dump missed slots at once.
 
 ## Dry Run
 
@@ -77,17 +80,42 @@ Run one publishing cycle:
 python3 -m telegram_news_bot run --sources config/sources.example.yml --once
 ```
 
-Run continuously, collecting every 180 minutes:
+Run continuously, checking for due slots every 10 minutes:
 
 ```bash
-python3 -m telegram_news_bot run --sources config/sources.example.yml --interval-minutes 180
+python3 -m telegram_news_bot run --sources config/sources.example.yml --interval-minutes 10
 ```
 
-High-confidence posts are published to the channel. Medium-confidence posts are sent to the admin chat with approve/reject buttons.
+High- and medium-confidence posts are published to the channel automatically.
 
-## Admin Preview
+## Free GitHub Actions Hosting
 
-Send review previews once:
+The repository includes `.github/workflows/publish.yml` for a no-server scheduled deployment. It runs one publishing cycle at minute 17 every two hours from 10:00 through 22:00 in `Europe/Rome`:
+
+```yaml
+cron: "17 10-22/2 * * *"
+timezone: "Europe/Rome"
+timeout-minutes: 8
+```
+
+That is 7 scheduled runs per day. The hard monthly ceiling is `7 * 31 * 8 = 1736` GitHub Actions minutes, below the GitHub Free private-repository allowance of 2000 minutes per month. Manual `workflow_dispatch` runs use extra minutes, so keep them occasional.
+
+Add these GitHub Actions secrets in the repository settings:
+
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHANNEL_ID`
+- `TELEGRAM_ADMIN_CHAT_ID`
+- `OPENAI_API_KEY`
+
+Optionally add an Actions variable:
+
+- `OPENAI_MODEL` (defaults to `gpt-5.5`)
+
+The workflow stores the SQLite database at `data/telegram_news_bot.sqlite3` and persists it with GitHub Actions cache between runs.
+
+## Manual Admin Preview
+
+The normal `run` command publishes eligible posts automatically. To manually inspect medium-confidence items before publishing, send review previews once:
 
 ```bash
 python3 -m telegram_news_bot send-preview --sources config/sources.example.yml

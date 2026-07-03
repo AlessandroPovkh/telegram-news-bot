@@ -6,7 +6,7 @@ from typing import Any, Iterable, List, Optional, Tuple
 from telegram_news_bot.dedupe import fingerprint_candidate
 from telegram_news_bot.editorial import draft_post
 from telegram_news_bot.models import Candidate, DraftPost, EditorialConfig, Score, SourceConfig
-from telegram_news_bot.scheduler import choose_daily_posts, review_items
+from telegram_news_bot.scheduler import choose_balanced_daily_posts, choose_daily_posts, review_items
 from telegram_news_bot.scoring import score_candidate
 from telegram_news_bot.sources import collect_source
 from telegram_news_bot.storage import Storage
@@ -139,7 +139,7 @@ class BotRunner:
             raise ValueError("publisher is required to run a publishing cycle")
         scored = self.scored_candidates()
         published: List[DraftPost] = []
-        chosen = choose_daily_posts(scored, maximum=maximum)
+        chosen = choose_balanced_daily_posts(scored, maximum=maximum)
         chosen_fingerprints = {
             fingerprint_candidate(item.candidate)
             for item in chosen

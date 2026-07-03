@@ -1,0 +1,61 @@
+name: Publish Telegram News
+
+on:
+  schedule:
+    - cron: "17 10-22/2 * * *"
+      timezone: "Europe/Rome"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-news-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-5.5' }}
+      DATABASE_PATH: data/telegram_news_bot.sqlite3
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Restore SQLite state
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: telegram-news-db-${{ github.run_id }}
+          restore-keys: |
+            telegram-news-db-
+
+      - name: Ensure data directory exists
+        run: mkdir -p data
+
+      - name: Install package
+        run: python -m pip install .
+
+      - name: Run one publishing cycle
+        run: python -m telegram_news_bot run --sources config/sources.example.yml --once
+
+      - name: Save SQLite state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: telegram-news-db-${{ github.run_id }}

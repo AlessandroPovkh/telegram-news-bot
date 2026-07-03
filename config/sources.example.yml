@@ -38,9 +38,10 @@ editorial:
     - AD 93
 
 schedule:
-  daily_min: 5
-  daily_max: 10
-  start_hour: 8
+  timezone: Europe/Rome
+  daily_min: 0
+  daily_max: 6
+  start_hour: 10
   end_hour: 22
 
 sources:

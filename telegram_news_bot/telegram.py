@@ -13,11 +13,19 @@ class RequestsTransport:
         self.timeout = timeout
 
     def post(self, method: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        response = requests.post(
-            "{}/{}".format(self.base_url, method),
-            json=payload,
-            timeout=self.timeout,
-        )
+        try:
+            response = requests.post(
+                "{}/{}".format(self.base_url, method),
+                json=payload,
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                "Telegram API {} request failed: {}".format(
+                    method,
+                    exc.__class__.__name__,
+                )
+            ) from None
         try:
             data = response.json()
         except ValueError as exc:

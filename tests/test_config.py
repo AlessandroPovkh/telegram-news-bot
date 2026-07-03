@@ -21,9 +21,29 @@ def test_load_source_config_reads_editorial_keywords(tmp_path: Path):
 
     assert config.editorial.keywords == ["lorn", "warp", "idm"]
     assert config.music_sources[0].id == "bandcamp-dark"
-    assert config.start_hour == 8
+    assert config.start_hour == 10
     assert config.end_hour == 22
-    assert config.daily_max == 10
+    assert config.daily_min == 0
+    assert config.daily_max == 6
+    assert config.schedule_timezone == "Europe/Rome"
+
+
+def test_load_source_config_reads_schedule_timezone(tmp_path: Path):
+    path = tmp_path / "sources.yml"
+    path.write_text(
+        "schedule:\n"
+        "  timezone: Europe/Rome\n"
+        "sources:\n"
+        "  music:\n"
+        "    - id: bandcamp-dark\n"
+        "      type: rss\n"
+        "      url: https://example.com/feed.xml\n",
+        encoding="utf-8",
+    )
+
+    config = load_source_config(path)
+
+    assert config.schedule_timezone == "Europe/Rome"
 
 
 def test_load_source_config_reads_categories_and_watchlist(tmp_path: Path):
@@ -109,9 +129,21 @@ def test_load_settings_from_environment(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token")
     monkeypatch.setenv("TELEGRAM_CHANNEL_ID", "@channel")
     monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "123")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-test")
 
     settings = load_settings()
 
     assert settings.telegram_bot_token == "token"
     assert settings.telegram_channel_id == "@channel"
     assert settings.telegram_admin_chat_id == "123"
+    assert settings.openai_api_key == "sk-test"
+    assert settings.openai_model == "gpt-test"
+
+
+def test_load_settings_uses_default_openai_model(monkeypatch):
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+
+    settings = load_settings()
+
+    assert settings.openai_model == "gpt-5.5"

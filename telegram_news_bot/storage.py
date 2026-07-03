@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timezone, tzinfo
 from pathlib import Path
 from typing import Optional, Union
 
@@ -71,9 +71,37 @@ class Storage:
     def has_published(self, fingerprint: str) -> bool:
         return self._exists("published_items", fingerprint)
 
-    def count_published_on(self, day: date) -> int:
-        start = datetime.combine(day, time.min).replace(tzinfo=timezone.utc).isoformat()
-        end = datetime.combine(day, time.max).replace(tzinfo=timezone.utc).isoformat()
+    def latest_published_at(self) -> Optional[datetime]:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                SELECT published_at
+                FROM published_items
+                ORDER BY published_at DESC
+                LIMIT 1
+                """
+            )
+            row = cursor.fetchone()
+        if row is None:
+            return None
+        published_at = datetime.fromisoformat(row[0])
+        if published_at.tzinfo is None:
+            return published_at.replace(tzinfo=timezone.utc)
+        return published_at.astimezone(timezone.utc)
+
+    def count_published_on(self, day: date, day_timezone: tzinfo = timezone.utc) -> int:
+        start = (
+            datetime.combine(day, time.min)
+            .replace(tzinfo=day_timezone)
+            .astimezone(timezone.utc)
+            .isoformat()
+        )
+        end = (
+            datetime.combine(day, time.max)
+            .replace(tzinfo=day_timezone)
+            .astimezone(timezone.utc)
+            .isoformat()
+        )
         with self._connect() as connection:
             cursor = connection.execute(
                 """
