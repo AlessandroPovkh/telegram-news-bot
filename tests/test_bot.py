@@ -70,6 +70,24 @@ class SkippingEditorialWriter:
         return EditorialDecision("skip", "scene_news", "too generic", "")
 
 
+class FirstSkipThenPublishWriter:
+    def __init__(self):
+        self.calls = []
+
+    def evaluate(self, candidate, score):
+        from telegram_news_bot.ai_editorial import EditorialDecision
+
+        self.calls.append(candidate.title)
+        if candidate.title.endswith("First"):
+            return EditorialDecision("skip", "release", "not distinctive enough", "")
+        return EditorialDecision(
+            "publish",
+            "release",
+            "fits",
+            "AI заметка о втором релизе с плотным редакционным фокусом.",
+        )
+
+
 class FailingGatekeeperWriter:
     def evaluate(self, candidate, score):
         raise RuntimeError("invalid gatekeeper response")
@@ -357,6 +375,56 @@ def test_run_cycle_does_not_publish_when_ai_gatekeeper_fails(tmp_path):
             "https://example.com/release",
         )
     ]
+
+
+def test_run_cycle_tries_next_publish_candidate_when_ai_skips_first(tmp_path):
+    store = Storage(tmp_path / "bot.sqlite")
+    store.initialize()
+    publisher = FakePublisher()
+    candidates = [
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            category=ContentCategory.RELEASE,
+            title="Alessandro Povkh - First",
+            artist="Alessandro Povkh",
+            tags=["idm", "bass"],
+            urls={"source": "https://example.com/first"},
+            image_url="https://example.com/first.jpg",
+        ),
+        Candidate(
+            source_id="trusted",
+            kind=CandidateKind.RELEASE,
+            category=ContentCategory.RELEASE,
+            title="Alessandro Povkh - Second",
+            artist="Alessandro Povkh",
+            tags=["idm", "bass"],
+            urls={"source": "https://example.com/second"},
+            image_url="https://example.com/second.jpg",
+        ),
+    ]
+    writer = FirstSkipThenPublishWriter()
+    runner = BotRunner(
+        candidates,
+        EditorialConfig(
+            keywords=["idm", "bass"],
+            trusted_sources=["trusted"],
+            alessandro_povkh_names=["Alessandro Povkh"],
+        ),
+        storage=store,
+        publisher=publisher,
+        editorial_writer=writer,
+    )
+
+    published, reviews = runner.run_cycle(maximum=1)
+
+    assert len(published) == 1
+    assert reviews == 0
+    assert writer.calls == ["Alessandro Povkh - First", "Alessandro Povkh - Second"]
+    assert len(publisher.published) == 1
+    assert "AI заметка о втором релизе" in publisher.published[0].caption
+    assert store.has_seen(fingerprint_candidate(candidates[0]))
+    assert store.has_published(fingerprint_candidate(candidates[1]))
 
 
 def test_publish_auto_queue_does_not_publish_when_ai_gatekeeper_fails(tmp_path):

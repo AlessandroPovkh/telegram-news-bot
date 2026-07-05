@@ -139,12 +139,14 @@ class BotRunner:
             raise ValueError("publisher is required to run a publishing cycle")
         scored = self.scored_candidates()
         published: List[DraftPost] = []
-        chosen = choose_balanced_daily_posts(scored, maximum=maximum)
+        chosen = choose_balanced_daily_posts(scored, maximum=max(maximum, len(scored)))
         chosen_fingerprints = {
             fingerprint_candidate(item.candidate)
             for item in chosen
         }
         for item in chosen:
+            if len(published) >= maximum:
+                break
             fingerprint = fingerprint_candidate(item.candidate)
             try:
                 draft = self._draft_post(item.candidate, item.score)
